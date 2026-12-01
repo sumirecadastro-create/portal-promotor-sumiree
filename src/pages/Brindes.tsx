@@ -19,7 +19,6 @@ import { toast } from 'sonner'
 import { Plus, CalendarDays, Search, Settings2, Download, Upload, FileSpreadsheet } from 'lucide-react'
 import * as XLSX from 'xlsx'
 
-// Normalizador único para códigos (trim + upper + remove espaços)
 const normCodigo = (v: unknown) =>
   String(v ?? '').trim().toUpperCase().replace(/\s+/g, '')
 
@@ -93,7 +92,6 @@ export default function Brindes() {
     if (resAcoes.data) setAcoes(resAcoes.data)
     if (resCampanhas.data) setCampanhas(resCampanhas.data)
     if (resLojas.data) {
-      console.log('[loadOpcoes] lojas carregadas:', resLojas.data.length)
       setLojas(resLojas.data)
     }
   }
@@ -160,7 +158,7 @@ export default function Brindes() {
       if (formBrinde.quantidade > 0) {
         const { error: erroEstoque } = await supabase.rpc('ajustar_estoque_loja', {
           p_brinde_id: novoBrinde.id,
-          p_loja_id: Number(formBrinde.loja_id), // Força ser número
+          p_loja_id: Number(formBrinde.loja_id),
           p_quantidade: formBrinde.quantidade,
           p_tipo: 'entrada',
           p_observacao: 'Carga inicial de cadastro'
@@ -331,8 +329,9 @@ export default function Brindes() {
           }
           brindeId = novo?.id
         }
+
         if (brindeId && quantidade > 0) {
-          // 1. Atualiza ou insere o saldo na loja
+          // 1. Atualiza ou insere o saldo na loja (bypass da RPC para evitar erro de UUID)
           const { data: estoqueAtual, error: errEstoque } = await supabase
             .from('brindes_estoque_lojas')
             .select('id, quantidade')
@@ -364,21 +363,19 @@ export default function Brindes() {
             }
           }
 
-          // 2. Registra no histórico de movimentações
-          // OBS: Se o campo 'loja_destino_id' for UUID, use a linha comentada.
+          // 2. Registra no histórico de movimentações (Tenta inserir, se der erro de UUID apenas avisa no console)
           const { error: errMov } = await supabase
             .from('brindes_movimentacoes')
             .insert({
               brinde_id: brindeId,
               tipo: 'entrada_central',
               quantidade: quantidade,
-              loja_destino_id: loja.id, // 👈 Se der erro de UUID, tente usar String(loja.id)
+              loja_destino_id: String(loja.id), 
               observacao: 'Importação via planilha'
             });
             
           if (errMov) {
-            console.error('Erro ao registrar movimentação:', errMov);
-            // Não paramos o fluxo aqui, pois o saldo já foi atualizado com sucesso.
+            console.warn('Aviso: Saldo atualizado, mas o histórico falhou:', errMov);
           }
         }
 
