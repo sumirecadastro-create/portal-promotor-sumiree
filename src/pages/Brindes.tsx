@@ -15,76 +15,12 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue
 } from '@/components/ui/select'
-import {
-  Popover, PopoverContent, PopoverTrigger
-} from '@/components/ui/popover'
-import {
-  Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList
-} from '@/components/ui/command'
-import { Check, ChevronsUpDown } from 'lucide-react'
 import { toast } from 'sonner'
 import { Plus, CalendarDays, Search, Settings2, Download, Upload, FileSpreadsheet, Link as LinkIcon } from 'lucide-react'
 import * as XLSX from 'xlsx'
 
 const normCodigo = (v: unknown) =>
   String(v ?? '').trim().toUpperCase().replace(/\s+/g, '')
-
-// Componente de Busca Customizado
-function SearchableSelect({ 
-  options, 
-  value, 
-  onChange, 
-  placeholder 
-}: { 
-  options: { value: string, label: string }[], 
-  value: string, 
-  onChange: (val: string) => void, 
-  placeholder: string 
-}) {
-  const [open, setOpen] = useState(false)
-  const selectedLabel = options.find((opt) => opt.value === value)?.label
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          role="combobox"
-          aria-expanded={open}
-          className="w-full justify-between font-normal"
-        >
-          {value ? selectedLabel : <span className="text-muted-foreground">{placeholder}</span>}
-          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[300px] p-0" align="start">
-        <Command>
-          <CommandInput placeholder="Buscar pelo nome..." />
-          <CommandList>
-            <CommandEmpty>Nenhum resultado encontrado.</CommandEmpty>
-            <CommandGroup>
-              {options.map((opt) => (
-                <CommandItem
-                  key={opt.value}
-                  value={opt.label}
-                  onSelect={() => {
-                    onChange(opt.value === value ? '' : opt.value)
-                    setOpen(false)
-                  }}
-                >
-                  <Check
-                    className={`mr-2 h-4 w-4 ${value === opt.value ? "opacity-100" : "opacity-0"}`}
-                  />
-                  {opt.label}
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  )
-}
 
 export default function Brindes() {
   const { isAdmin, userLojaId } = useAuth()
@@ -347,7 +283,6 @@ export default function Brindes() {
       
       setResultadoImportacao(null)
       setDadosImportacao(data)
-      setVinculoGlobal('none')
       setModalImportarOpen(true)
     }
     reader.readAsBinaryString(file)
@@ -380,7 +315,7 @@ export default function Brindes() {
     const erros: { linha: number; motivo: string }[] = []
     let sucessos = 0
 
-    // Separa o tipo do ID escolhido
+    // Prepara o vínculo global
     const acaoGlobal = vinculoGlobal.startsWith('acao:') ? vinculoGlobal.replace('acao:', '') : null
     const campanhaGlobal = vinculoGlobal.startsWith('campanha:') ? vinculoGlobal.replace('campanha:', '') : null
 
@@ -546,6 +481,7 @@ export default function Brindes() {
     let sucessos = 0
 
     try {
+      // Cria dicionários para busca rápida de Ações e Campanhas pelo nome
       const acoesPorNome = new Map<string, string>()
       acoes.forEach(a => acoesPorNome.set(normCodigo(a.nome), a.id))
       
@@ -583,6 +519,7 @@ export default function Brindes() {
           continue
         }
 
+        // Busca o ID da ação ou campanha baseado no nome
         let acaoId = nomeAcao ? acoesPorNome.get(normCodigo(nomeAcao)) : null
         let campanhaId = nomeCampanha ? campanhasPorNome.get(normCodigo(nomeCampanha)) : null
 
@@ -595,6 +532,7 @@ export default function Brindes() {
           continue
         }
 
+        // Busca o brinde na base
         const { data: brinde, error: errBrinde } = await supabase
           .from('brindes')
           .select('id')
@@ -611,6 +549,7 @@ export default function Brindes() {
           continue
         }
 
+        // Atualiza o brinde
         const { error: errUpdate } = await supabase
           .from('brindes')
           .update({
@@ -719,14 +658,9 @@ export default function Brindes() {
               onChange={handleFileChange} 
             />
 
-            <div className="flex flex-col gap-1">
-              <Button variant="outline" onClick={() => fileInputVinculosRef.current?.click()} className="whitespace-nowrap border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100">
-                <LinkIcon className="h-4 w-4 mr-2" /> Importar Vínculos
-              </Button>
-              <Button variant="link" size="sm" className="text-[10px] h-4 p-0 text-gray-500 hover:text-blue-600" onClick={handleBaixarModeloVinculos}>
-                Baixar planilha modelo
-              </Button>
-            </div>
+            <Button variant="outline" onClick={() => fileInputVinculosRef.current?.click()} className="flex-1 lg:flex-none whitespace-nowrap border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100">
+              <LinkIcon className="h-4 w-4 mr-2" /> Importar Vínculos
+            </Button>
             <input 
               type="file" 
               accept=".xlsx, .xls, .csv" 
@@ -928,53 +862,29 @@ export default function Brindes() {
               <p className="text-2xl font-bold text-pink-600">{selectedBrinde?.saldo_loja} un.</p>
             </div>
 
-            {/* VÍNCULO DE AÇÃO E CAMPANHA MANUAL */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-blue-50/50 p-4 rounded-md border border-blue-100">
-              
-              <div className="col-span-1 md:col-span-2">
-                <Label className="text-blue-900 mb-2 block">Tipo de Vínculo</Label>
-                <Select 
-                  value={formAjuste.acao_id !== 'none' ? 'acao' : formAjuste.campanha_id !== 'none' ? 'campanha' : 'nenhum'} 
-                  onValueChange={(v) => {
-                    if (v === 'nenhum') setFormAjuste({...formAjuste, acao_id: 'none', campanha_id: 'none'})
-                    if (v === 'acao') setFormAjuste({...formAjuste, campanha_id: 'none'})
-                    if (v === 'campanha') setFormAjuste({...formAjuste, acao_id: 'none'})
-                  }}
-                >
-                  <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+            {/* VÍNCULO DE AÇÃO E CAMPANHA */}
+            <div className="grid grid-cols-2 gap-4 bg-blue-50/50 p-3 rounded-md border border-blue-100">
+              <div className="space-y-2">
+                <Label className="text-blue-900">Vincular a Ação (Trade)</Label>
+                <Select value={formAjuste.acao_id} onValueChange={v => setFormAjuste({...formAjuste, acao_id: v, campanha_id: ''})}>
+                  <SelectTrigger><SelectValue placeholder="Nenhuma" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="nenhum">Nenhum (Manter Avulso)</SelectItem>
-                    <SelectItem value="acao">Ação (Trade)</SelectItem>
-                    <SelectItem value="campanha">Campanha (Marketing)</SelectItem>
+                    <SelectItem value="none">Nenhuma</SelectItem>
+                    {acoes.map(a => <SelectItem key={a.id} value={String(a.id)}>{a.nome}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
-
-              {(formAjuste.acao_id !== 'none' || (formAjuste.campanha_id === 'none' && formAjuste.acao_id === '')) && (
-                <div className="col-span-1 md:col-span-2 space-y-2">
-                  <Label className="text-blue-900">Buscar Ação</Label>
-                  <SearchableSelect 
-                    options={acoes.map(a => ({ value: a.id, label: a.nome }))}
-                    value={formAjuste.acao_id}
-                    onChange={(val) => setFormAjuste({...formAjuste, acao_id: val})}
-                    placeholder="Selecione ou digite para buscar..."
-                  />
-                </div>
-              )}
-
-              {(formAjuste.campanha_id !== 'none' || (formAjuste.acao_id === 'none' && formAjuste.campanha_id === '')) && (
-                <div className="col-span-1 md:col-span-2 space-y-2">
-                  <Label className="text-blue-900">Buscar Campanha</Label>
-                  <SearchableSelect 
-                    options={campanhas.map(c => ({ value: c.id, label: c.nome }))}
-                    value={formAjuste.campanha_id}
-                    onChange={(val) => setFormAjuste({...formAjuste, campanha_id: val})}
-                    placeholder="Selecione ou digite para buscar..."
-                  />
-                </div>
-              )}
-
-              <div className="col-span-1 md:col-span-2 flex justify-end mt-2">
+              <div className="space-y-2">
+                <Label className="text-blue-900">Vincular a Campanha</Label>
+                <Select value={formAjuste.campanha_id} onValueChange={v => setFormAjuste({...formAjuste, campanha_id: v, acao_id: ''})}>
+                  <SelectTrigger><SelectValue placeholder="Nenhuma" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Nenhuma</SelectItem>
+                    {campanhas.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.nome}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="col-span-2 flex justify-end mt-2">
                 <Button type="button" variant="secondary" size="sm" onClick={handleVincularBrinde} disabled={submitting}>
                   Salvar Vínculo
                 </Button>
@@ -1109,43 +1019,18 @@ export default function Brindes() {
             </DialogDescription>
           </DialogHeader>
           
-          <div className="flex flex-col md:flex-row items-start md:items-center gap-4 mb-2 p-3 bg-gray-50 border rounded-md">
-            <Label className="whitespace-nowrap mt-2 md:mt-0">Vincular em massa:</Label>
-            <div className="flex-1 flex flex-col md:flex-row gap-2 w-full">
-              
-              <Select 
-                value={vinculoGlobal.split(':')[0] === 'acao' ? 'acao' : vinculoGlobal.split(':')[0] === 'campanha' ? 'campanha' : 'nenhum'} 
-                onValueChange={(v) => {
-                  if (v === 'nenhum') setVinculoGlobal('none')
-                  if (v === 'acao') setVinculoGlobal('acao:')
-                  if (v === 'campanha') setVinculoGlobal('campanha:')
-                }}
-              >
-                <SelectTrigger className="w-full md:w-[150px] bg-white">
-                  <SelectValue placeholder="Tipo" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="nenhum">Nenhum</SelectItem>
-                  <SelectItem value="acao">Ação</SelectItem>
-                  <SelectItem value="campanha">Campanha</SelectItem>
-                </SelectContent>
-              </Select>
-
-              {(vinculoGlobal.startsWith('acao:') || vinculoGlobal.startsWith('campanha:')) && (
-                <div className="flex-1">
-                  <SearchableSelect 
-                    options={
-                      vinculoGlobal.startsWith('acao:') 
-                        ? acoes.map(a => ({ value: `acao:${a.id}`, label: a.nome }))
-                        : campanhas.map(c => ({ value: `campanha:${c.id}`, label: c.nome }))
-                    }
-                    value={vinculoGlobal}
-                    onChange={(val) => setVinculoGlobal(val)}
-                    placeholder="Digite para buscar..."
-                  />
-                </div>
-              )}
-            </div>
+          <div className="flex items-center gap-2 mb-2 p-3 bg-gray-50 border rounded-md">
+            <Label className="whitespace-nowrap">Vincular em massa:</Label>
+            <Select value={vinculoGlobal} onValueChange={setVinculoGlobal}>
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="Nenhum (Manter Avulso)" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Nenhum (Manter Avulso)</SelectItem>
+                {acoes.map(a => <SelectItem key={`acao-${a.id}`} value={`acao:${a.id}`}>Ação: {a.nome}</SelectItem>)}
+                {campanhas.map(c => <SelectItem key={`camp-${c.id}`} value={`campanha:${c.id}`}>Campanha: {c.nome}</SelectItem>)}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="max-h-[60vh] overflow-auto border rounded-md">
