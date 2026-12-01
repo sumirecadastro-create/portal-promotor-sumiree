@@ -32,7 +32,6 @@ import * as XLSX from 'xlsx'
 const normCodigo = (v: unknown) =>
   String(v ?? '').trim().toUpperCase().replace(/\s+/g, '')
 
-// Componente de Busca Customizado
 function SearchableSelect({ 
   options, 
   value, 
@@ -101,8 +100,6 @@ export default function Brindes() {
   const [modalNovoOpen, setModalNovoOpen] = useState(false)
   const [modalGerenciarOpen, setModalGerenciarOpen] = useState(false)
   const [modalImportarOpen, setModalImportarOpen] = useState(false)
-  
-  // NOVOS MODAIS DE VÍNCULO
   const [modalVincularOpen, setModalVincularOpen] = useState(false)
   const [modalImportarVinculosOpen, setModalImportarVinculosOpen] = useState(false)
   
@@ -130,7 +127,7 @@ export default function Brindes() {
     campanha_id: ''
   })
 
-  // Form de Vinculação Manual (Checkboxes)
+  // Form de Vinculação Manual
   const [vincTipo, setVincTipo] = useState('acao')
   const [vincIdSelecionado, setVincIdSelecionado] = useState('')
   const [brindesSelecionadosParaVincular, setBrindesSelecionadosParaVincular] = useState<string[]>([])
@@ -142,7 +139,7 @@ export default function Brindes() {
     erros: { linha: number; motivo: string }[]
   } | null>(null)
 
-  // Dados da Importação de Vínculos (Planilha)
+  // Dados da Importação de Vínculos
   const [dadosImportacaoVinculos, setDadosImportacaoVinculos] = useState<any[]>([])
   const [resultadoImportacaoVinculos, setResultadoImportacaoVinculos] = useState<{
     sucessos: number
@@ -317,14 +314,15 @@ export default function Brindes() {
       if (error) throw error;
       
       toast.success(`${brindesIdsParaAtualizar.length} brinde(s) vinculados com sucesso!`);
+      
       setModalVincularOpen(false);
       setBrindesSelecionadosParaVincular([]);
       setVincIdSelecionado('');
-      
-      // Força recarregamento após um pequeno delay para a View atualizar
+
+      // 🔥 FORÇA O RELOAD DA PÁGINA PARA LIMPAR O CACHE DA VIEW
       setTimeout(() => {
-        loadBrindes();
-      }, 500);
+        window.location.reload();
+      }, 1000);
 
     } catch (error: any) {
       toast.error('Erro ao vincular brindes: ' + error.message);
@@ -657,12 +655,13 @@ export default function Brindes() {
       if (sucessos > 0) toast.success(`${sucessos} vínculo(s) atualizado(s)!`)
       if (erros.length > 0) toast.error(`${erros.length} linha(s) com erro.`)
       
-      if (erros.length === 0) setModalImportarVinculosOpen(false)
-      
-      // Força recarregamento
-      setTimeout(() => {
-        loadBrindes();
-      }, 500);
+      if (erros.length === 0) {
+        setModalImportarVinculosOpen(false);
+        // 🔥 FORÇA O RELOAD DA PÁGINA AQUI TAMBÉM
+        setTimeout(() => {
+          window.location.reload();
+        }, 1000);
+      }
 
     } catch (error: any) {
       toast.error('Erro inesperado na importação de vínculos.')
