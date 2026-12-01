@@ -68,8 +68,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           customUser.nome = userData?.nome || session.user.email?.split('@')[0]
           customUser.loja_id = userData?.loja_id || null
           
-          // 🔥 AQUI ESTÁ A MUDANÇA: Gestor agora é tratado como Admin no frontend
-          setIsAdmin(role === 'admin' || role === 'gestor')
+          // 🔥 AQUI ESTÁ O CORRETO: Apenas 'admin' é admin no frontend.
+          setIsAdmin(role === 'admin') 
           setIsGestor(role === 'gestor')
           setIsGerente(role === 'gerente')
           setIsRegional(role === 'regional' || role === 'gerente_regional')
@@ -115,8 +115,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         customUser.nome = userData?.nome || session.user.email?.split('@')[0]
         customUser.loja_id = userData?.loja_id || null
         
-        // 🔥 AQUI TAMBÉM: Gestor agora é tratado como Admin no frontend
-        setIsAdmin(role === 'admin' || role === 'gestor')
+        // 🔥 CORRETO AQUI TAMBÉM
+        setIsAdmin(role === 'admin')
         setIsGestor(role === 'gestor')
         setIsGerente(role === 'gerente')
         setIsRegional(role === 'regional' || role === 'gerente_regional')
