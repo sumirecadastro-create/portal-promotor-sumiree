@@ -287,7 +287,7 @@ export default function Brindes() {
     }
   }
 
-  // --- ADMIN: VINCULAR MANUALMENTE (O BOTÃO AZUL) ---
+  // --- ADMIN: VINCULAR MANUALMENTE ---
   const handleSalvarVinculos = async () => {
     if (!vincIdSelecionado) {
       toast.error('Selecione uma Ação ou Campanha.');
@@ -315,11 +315,17 @@ export default function Brindes() {
         .in('id', brindesIdsParaAtualizar);
 
       if (error) throw error;
+      
       toast.success(`${brindesIdsParaAtualizar.length} brinde(s) vinculados com sucesso!`);
       setModalVincularOpen(false);
       setBrindesSelecionadosParaVincular([]);
       setVincIdSelecionado('');
-      loadBrindes();
+      
+      // Força recarregamento após um pequeno delay para a View atualizar
+      setTimeout(() => {
+        loadBrindes();
+      }, 500);
+
     } catch (error: any) {
       toast.error('Erro ao vincular brindes: ' + error.message);
     } finally {
@@ -652,7 +658,12 @@ export default function Brindes() {
       if (erros.length > 0) toast.error(`${erros.length} linha(s) com erro.`)
       
       if (erros.length === 0) setModalImportarVinculosOpen(false)
-      loadBrindes()
+      
+      // Força recarregamento
+      setTimeout(() => {
+        loadBrindes();
+      }, 500);
+
     } catch (error: any) {
       toast.error('Erro inesperado na importação de vínculos.')
     } finally {
@@ -732,7 +743,6 @@ export default function Brindes() {
               <Download className="h-4 w-4 mr-2" /> Exportar
             </Button>
             
-            {/* IMPORTAR ESTOQUE */}
             <Button variant="outline" onClick={() => fileInputRef.current?.click()} className="flex-1 lg:flex-none whitespace-nowrap">
               <Upload className="h-4 w-4 mr-2" /> Importar Estoque
             </Button>
@@ -744,12 +754,10 @@ export default function Brindes() {
               onChange={handleFileChange} 
             />
 
-            {/* VINCULAR MANUAL */}
             <Button onClick={() => setModalVincularOpen(true)} className="flex-1 lg:flex-none bg-blue-600 hover:bg-blue-700 text-white whitespace-nowrap">
               <LinkIcon className="h-4 w-4 mr-2" /> Vincular Manual
             </Button>
 
-            {/* IMPORTAR VÍNCULOS */}
             <div className="flex flex-col gap-1">
               <Button onClick={() => fileInputVinculosRef.current?.click()} className="bg-indigo-600 hover:bg-indigo-700 text-white whitespace-nowrap">
                 <FileSpreadsheet className="h-4 w-4 mr-2" /> Importar Vínculos
@@ -1011,7 +1019,7 @@ export default function Brindes() {
               Vincular Brindes em Massa (Manual)
             </DialogTitle>
             <DialogDescription>
-              Selecione o tipo, busque o Ação/Campanha e marque os brindes que deseja vincular.
+              Selecione o tipo, busque a Ação/Campanha e marque os brindes que deseja vincular.
             </DialogDescription>
           </DialogHeader>
 
