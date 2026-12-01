@@ -46,7 +46,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       try {
         setLoading(true)
         
-        // 🔥 CORRIGIDO: Busca a sessão diretamente do SDK do Supabase
         const { data: { session }, error } = await supabase.auth.getSession()
         
         if (error) throw error
@@ -69,7 +68,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           customUser.nome = userData?.nome || session.user.email?.split('@')[0]
           customUser.loja_id = userData?.loja_id || null
           
-          setIsAdmin(role === 'admin')
+          // 🔥 AQUI ESTÁ A MUDANÇA: Gestor agora é tratado como Admin no frontend
+          setIsAdmin(role === 'admin' || role === 'gestor')
           setIsGestor(role === 'gestor')
           setIsGerente(role === 'gerente')
           setIsRegional(role === 'regional' || role === 'gerente_regional')
@@ -90,7 +90,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       } catch (err) {
         console.error('❌ Erro ao carregar usuário:', err)
       } finally {
-        // 🔥 ISSO GARANTE QUE A TELA NUNCA FIQUE TRAVADA
         setLoading(false)
       }
     }
@@ -116,7 +115,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         customUser.nome = userData?.nome || session.user.email?.split('@')[0]
         customUser.loja_id = userData?.loja_id || null
         
-        setIsAdmin(role === 'admin')
+        // 🔥 AQUI TAMBÉM: Gestor agora é tratado como Admin no frontend
+        setIsAdmin(role === 'admin' || role === 'gestor')
         setIsGestor(role === 'gestor')
         setIsGerente(role === 'gerente')
         setIsRegional(role === 'regional' || role === 'gerente_regional')
