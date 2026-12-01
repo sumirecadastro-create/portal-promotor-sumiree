@@ -62,6 +62,7 @@ export default function Brindes() {
 
   // Vínculo Global na Importação
   const [vinculoGlobal, setVinculoGlobal] = useState('none')
+  const [buscaVinculoGlobal, setBuscaVinculoGlobal] = useState('')
 
   // Dados da Importação
   const [dadosImportacao, setDadosImportacao] = useState<any[]>([])
@@ -283,6 +284,8 @@ export default function Brindes() {
       
       setResultadoImportacao(null)
       setDadosImportacao(data)
+      setVinculoGlobal('none')
+      setBuscaVinculoGlobal('')
       setModalImportarOpen(true)
     }
     reader.readAsBinaryString(file)
@@ -609,6 +612,17 @@ export default function Brindes() {
     return new Date(`${dataStr}T00:00:00`).toLocaleDateString('pt-BR')
   }
 
+  // Filtra as opções de vínculo global baseado no campo de busca
+  const opcoesVinculoFiltradas = [
+    { value: 'none', label: 'Nenhum (Manter Avulso)' },
+    ...acoes
+      .filter(a => normCodigo(a.nome).includes(normCodigo(buscaVinculoGlobal)))
+      .map(a => ({ value: `acao:${a.id}`, label: `Ação: ${a.nome}` })),
+    ...campanhas
+      .filter(c => normCodigo(c.nome).includes(normCodigo(buscaVinculoGlobal)))
+      .map(c => ({ value: `campanha:${c.id}`, label: `Campanha: ${c.nome}` }))
+  ]
+
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col gap-2 md:flex-row md:items-center justify-between">
@@ -658,9 +672,14 @@ export default function Brindes() {
               onChange={handleFileChange} 
             />
 
-            <Button variant="outline" onClick={() => fileInputVinculosRef.current?.click()} className="flex-1 lg:flex-none whitespace-nowrap border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100">
-              <LinkIcon className="h-4 w-4 mr-2" /> Importar Vínculos
-            </Button>
+            <div className="flex flex-col gap-1">
+              <Button variant="outline" onClick={() => fileInputVinculosRef.current?.click()} className="whitespace-nowrap border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100">
+                <LinkIcon className="h-4 w-4 mr-2" /> Importar Vínculos
+              </Button>
+              <Button variant="link" size="sm" className="text-[10px] h-4 p-0 text-gray-500 hover:text-blue-600" onClick={handleBaixarModeloVinculos}>
+                Baixar planilha modelo
+              </Button>
+            </div>
             <input 
               type="file" 
               accept=".xlsx, .xls, .csv" 
@@ -1019,18 +1038,29 @@ export default function Brindes() {
             </DialogDescription>
           </DialogHeader>
           
-          <div className="flex items-center gap-2 mb-2 p-3 bg-gray-50 border rounded-md">
+          <div className="flex items-center gap-4 mb-2 p-3 bg-gray-50 border rounded-md">
             <Label className="whitespace-nowrap">Vincular em massa:</Label>
-            <Select value={vinculoGlobal} onValueChange={setVinculoGlobal}>
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Nenhum (Manter Avulso)" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Nenhum (Manter Avulso)</SelectItem>
-                {acoes.map(a => <SelectItem key={`acao-${a.id}`} value={`acao:${a.id}`}>Ação: {a.nome}</SelectItem>)}
-                {campanhas.map(c => <SelectItem key={`camp-${c.id}`} value={`campanha:${c.id}`}>Campanha: {c.nome}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <div className="flex-1 flex gap-2">
+              <Input 
+                placeholder="Digite para buscar a ação ou campanha..." 
+                value={buscaVinculoGlobal}
+                onChange={e => setBuscaVinculoGlobal(e.target.value)}
+                className="h-9"
+              />
+              <Select value={vinculoGlobal} onValueChange={setVinculoGlobal}>
+                <SelectTrigger className="w-[280px]">
+                  <SelectValue placeholder="Nenhum (Manter Avulso)" />
+                </SelectTrigger>
+                <SelectContent>
+                  {opcoesVinculoFiltradas.map(op => (
+                    <SelectItem key={op.value} value={op.value}>{op.label}</SelectItem>
+                  ))}
+                  {opcoesVinculoFiltradas.length === 1 && (
+                    <SelectItem value="no_results" disabled>Nenhum resultado encontrado</SelectItem>
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
           <div className="max-h-[60vh] overflow-auto border rounded-md">
