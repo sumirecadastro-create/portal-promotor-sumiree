@@ -54,7 +54,9 @@ export default function Brindes() {
   const [formAjuste, setFormAjuste] = useState({
     tipo: 'entrada',
     quantidade: 1,
-    observacao: ''
+    observacao: '',
+    acao_id: '',
+    campanha_id: ''
   })
 
   // Dados da Importação
@@ -91,9 +93,7 @@ export default function Brindes() {
     ])
     if (resAcoes.data) setAcoes(resAcoes.data)
     if (resCampanhas.data) setCampanhas(resCampanhas.data)
-    if (resLojas.data) {
-      setLojas(resLojas.data)
-    }
+    if (resLojas.data) setLojas(resLojas.data)
   }
 
   useEffect(() => {
@@ -199,6 +199,30 @@ export default function Brindes() {
       toast.error(error.message || 'Erro ao ajustar estoque.')
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  // --- ADMIN: VINCULAR AÇÃO/CAMPANHA ---
+  const handleVincularBrinde = async () => {
+    if (!selectedBrinde) return;
+    setSubmitting(true);
+    try {
+      const { error } = await supabase
+        .from('brindes')
+        .update({
+          acao_id: formAjuste.acao_id === 'none' ? null : formAjuste.acao_id || null,
+          campanha_id: formAjuste.campanha_id === 'none' ? null : formAjuste.campanha_id || null,
+        })
+        .eq('id', selectedBrinde.brinde_id);
+
+      if (error) throw error;
+      toast.success('Brinde vinculado com sucesso!');
+      setModalGerenciarOpen(false);
+      loadBrindes();
+    } catch (error: any) {
+      toast.error('Erro ao vincular brinde: ' + error.message);
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -331,7 +355,6 @@ export default function Brindes() {
         }
 
         if (brindeId && quantidade > 0) {
-          // 1. Atualiza ou insere o saldo na loja (bypass da RPC para evitar erro de UUID)
           const { data: estoqueAtual, error: errEstoque } = await supabase
             .from('brindes_estoque_lojas')
             .select('id, quantidade')
@@ -363,7 +386,6 @@ export default function Brindes() {
             }
           }
 
-          // 2. Registra no histórico de movimentações (Tenta inserir, se der erro de UUID apenas avisa no console)
           const { error: errMov } = await supabase
             .from('brindes_movimentacoes')
             .insert({
@@ -573,7 +595,13 @@ export default function Brindes() {
                             size="sm"
                             onClick={() => {
                               setSelectedBrinde(item)
-                              setFormAjuste({ tipo: 'entrada', quantidade: 1, observacao: '' })
+                              setFormAjuste({ 
+                                tipo: 'entrada', 
+                                quantidade: 1, 
+                                observacao: '',
+                                acao_id: item.acao_id || 'none',
+                                campanha_id: item.campanha_id || 'none'
+                              })
                               setModalGerenciarOpen(true)
                             }}
                           >
@@ -646,56 +674,90 @@ export default function Brindes() {
 
       {/* MODAL: GERENCIAR (Admin) */}
       <Dialog open={modalGerenciarOpen} onOpenChange={setModalGerenciarOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle>Ajustar Estoque: {selectedBrinde?.descricao}</DialogTitle>
             <DialogDescription>
-              Adicione ou remova unidades do estoque desta loja.
+              Altere o saldo ou vincule este brinde a uma Ação/Campanha.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4 py-4">
+          <div className="space-y-6 py-4">
             <div className="bg-gray-50 p-3 rounded-md text-center">
               <p className="text-xs text-muted-foreground">Saldo Atual na Loja ({selectedBrinde?.cod_loja})</p>
               <p className="text-2xl font-bold text-pink-600">{selectedBrinde?.saldo_loja} un.</p>
             </div>
 
-            <div className="space-y-2">
-              <Label>Tipo de Ajuste</Label>
-              <Select value={formAjuste.tipo} onValueChange={(v) => setFormAjuste({...formAjuste, tipo: v})}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="entrada">Adicionar (Entrada de Brinde)</SelectItem>
-                  <SelectItem value="baixa">Remover (Perda / Vencimento)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
+            {/* VÍNCULO DE AÇÃO E CAMPANHA */}
+            <div className="grid grid-cols-2 gap-4 bg-blue-50/50 p-3 rounded-md border border-blue-100">
               <div className="space-y-2">
-                <Label>Quantidade</Label>
-                <Input 
-                  type="number" 
-                  min="1" 
-                  value={formAjuste.quantidade} 
-                  onChange={(e) => setFormAjuste({...formAjuste, quantidade: Number(e.target.value)})} 
-                />
+                <Label className="text-blue-900">Vincular a Ação (Trade)</Label>
+                <Select value={formAjuste.acao_id} onValueChange={v => setFormAjuste({...formAjuste, acao_id: v, campanha_id: ''})}>
+                  <SelectTrigger><SelectValue placeholder="Nenhuma" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Nenhuma</SelectItem>
+                    {acoes.map(a => <SelectItem key={a.id} value={String(a.id)}>{a.nome}</SelectItem>)}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-2">
-                <Label>Motivo (Opcional)</Label>
-                <Input 
-                  placeholder="Ex: Reposição, Avaria..." 
-                  value={formAjuste.observacao}
-                  onChange={(e) => setFormAjuste({...formAjuste, observacao: e.target.value})}
-                />
+                <Label className="text-blue-900">Vincular a Campanha</Label>
+                <Select value={formAjuste.campanha_id} onValueChange={v => setFormAjuste({...formAjuste, campanha_id: v, acao_id: ''})}>
+                  <SelectTrigger><SelectValue placeholder="Nenhuma" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Nenhuma</SelectItem>
+                    {campanhas.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.nome}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="col-span-2 flex justify-end mt-2">
+                <Button type="button" variant="secondary" size="sm" onClick={handleVincularBrinde} disabled={submitting}>
+                  Salvar Vínculo
+                </Button>
+              </div>
+            </div>
+
+            <hr className="border-gray-200" />
+
+            {/* AJUSTE DE SALDO */}
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label>Tipo de Ajuste de Saldo</Label>
+                <Select value={formAjuste.tipo} onValueChange={(v) => setFormAjuste({...formAjuste, tipo: v})}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="entrada">Adicionar (Entrada de Brinde)</SelectItem>
+                    <SelectItem value="baixa">Remover (Perda / Vencimento)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Quantidade</Label>
+                  <Input 
+                    type="number" 
+                    min="1" 
+                    value={formAjuste.quantidade} 
+                    onChange={(e) => setFormAjuste({...formAjuste, quantidade: Number(e.target.value)})} 
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Motivo (Opcional)</Label>
+                  <Input 
+                    placeholder="Ex: Reposição, Avaria..." 
+                    value={formAjuste.observacao}
+                    onChange={(e) => setFormAjuste({...formAjuste, observacao: e.target.value})}
+                  />
+                </div>
               </div>
             </div>
           </div>
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setModalGerenciarOpen(false)}>Cancelar</Button>
+          <DialogFooter className="flex justify-between sm:justify-between w-full">
+            <Button variant="outline" onClick={() => setModalGerenciarOpen(false)}>Fechar</Button>
             <Button onClick={handleAjustarEstoque} disabled={submitting} className="bg-pink-600">
-              {submitting ? 'Processando...' : 'Confirmar Ajuste'}
+              {submitting ? 'Processando...' : 'Confirmar Ajuste de Saldo'}
             </Button>
           </DialogFooter>
         </DialogContent>
