@@ -9,18 +9,85 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from '@/components/ui/dialog'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue
 } from '@/components/ui/select'
+import {
+  Popover, PopoverContent, PopoverTrigger
+} from '@/components/ui/popover'
+import {
+  Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList
+} from '@/components/ui/command'
 import { toast } from 'sonner'
-import { Plus, CalendarDays, Search, Settings2, Download, Upload, FileSpreadsheet, Link as LinkIcon } from 'lucide-react'
+import { 
+  Plus, CalendarDays, Search, Settings2, Download, Upload, 
+  FileSpreadsheet, Link as LinkIcon, Check, ChevronsUpDown 
+} from 'lucide-react'
 import * as XLSX from 'xlsx'
 
 const normCodigo = (v: unknown) =>
   String(v ?? '').trim().toUpperCase().replace(/\s+/g, '')
+
+// Componente de Busca Customizado
+function SearchableSelect({ 
+  options, 
+  value, 
+  onChange, 
+  placeholder 
+}: { 
+  options: { value: string, label: string }[], 
+  value: string, 
+  onChange: (val: string) => void, 
+  placeholder: string 
+}) {
+  const [open, setOpen] = useState(false)
+  const selectedLabel = options.find((opt) => opt.value === value)?.label
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="outline"
+          role="combobox"
+          aria-expanded={open}
+          className="w-full justify-between font-normal"
+        >
+          {value ? selectedLabel : <span className="text-muted-foreground">{placeholder}</span>}
+          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[300px] p-0" align="start">
+        <Command>
+          <CommandInput placeholder="Buscar pelo nome..." />
+          <CommandList>
+            <CommandEmpty>Nenhum resultado encontrado.</CommandEmpty>
+            <CommandGroup>
+              {options.map((opt) => (
+                <CommandItem
+                  key={opt.value}
+                  value={opt.label}
+                  onSelect={() => {
+                    onChange(opt.value === value ? '' : opt.value)
+                    setOpen(false)
+                  }}
+                >
+                  <Check
+                    className={`mr-2 h-4 w-4 ${value === opt.value ? "opacity-100" : "opacity-0"}`}
+                  />
+                  {opt.label}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  )
+}
 
 export default function Brindes() {
   const { isAdmin, userLojaId } = useAuth()
@@ -29,12 +96,14 @@ export default function Brindes() {
   const [filtroSetor, setFiltroSetor] = useState('todos')
   const [busca, setBusca] = useState('')
 
-  // Modais
+  // Modais de Estoque e Cadastro
   const [modalBaixaOpen, setModalBaixaOpen] = useState(false)
   const [modalNovoOpen, setModalNovoOpen] = useState(false)
   const [modalGerenciarOpen, setModalGerenciarOpen] = useState(false)
   const [modalImportarOpen, setModalImportarOpen] = useState(false)
-  const [modalImportarVinculosOpen, setModalImportarVinculosOpen] = useState(false)
+  
+  // NOVO: Modal de Vinculação
+  const [modalVincularOpen, setModalVincularOpen] = useState(false)
   
   const [selectedBrinde, setSelectedBrinde] = useState<any>(null)
   const [qtdMovimentacao, setQtdMovimentacao] = useState(1)
@@ -60,24 +129,19 @@ export default function Brindes() {
     campanha_id: ''
   })
 
-  // Vínculo Global na Importação
-  const [vinculoGlobal, setVinculoGlobal] = useState('none')
-  const [buscaVinculoGlobal, setBuscaVinculoGlobal] = useState('')
+  // Form de Vinculação (Novo Modal)
+  const [vincTipo, setVincTipo] = useState('acao')
+  const [vincIdSelecionado, setVincIdSelecionado] = useState('')
+  const [brindesSelecionadosParaVincular, setBrindesSelecionadosParaVincular] = useState<string[]>([])
 
   // Dados da Importação
   const [dadosImportacao, setDadosImportacao] = useState<any[]>([])
-  const [dadosImportacaoVinculos, setDadosImportacaoVinculos] = useState<any[]>([])
   const [resultadoImportacao, setResultadoImportacao] = useState<{
-    sucessos: number
-    erros: { linha: number; motivo: string }[]
-  } | null>(null)
-  const [resultadoImportacaoVinculos, setResultadoImportacaoVinculos] = useState<{
     sucessos: number
     erros: { linha: number; motivo: string }[]
   } | null>(null)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const fileInputVinculosRef = useRef<HTMLInputElement>(null)
 
   const loadBrindes = async () => {
     setLoading(true)
@@ -214,28 +278,54 @@ export default function Brindes() {
     }
   }
 
-  // --- ADMIN: VINCULAR AÇÃO/CAMPANHA ---
-  const handleVincularBrinde = async () => {
-    if (!selectedBrinde) return;
+  // --- ADMIN: VINCULAR (O NOVO BOTÃO) ---
+  const handleSalvarVinculos = async () => {
+    if (!vincIdSelecionado) {
+      toast.error('Selecione uma Ação ou Campanha.');
+      return;
+    }
+    if (brindesSelecionadosParaVincular.length === 0) {
+      toast.error('Selecione pelo menos um brinde na lista.');
+      return;
+    }
+
     setSubmitting(true);
     try {
+      // Atualiza todos os brindes selecionados de uma vez (in)
+      const updateData = vincTipo === 'acao' 
+        ? { acao_id: vincIdSelecionado, campanha_id: null }
+        : { campanha_id: vincIdSelecionado, acao_id: null };
+
+      const brindesIdsParaAtualizar = brindesSelecionadosParaVincular.map(id => {
+        // Encontra o brinde_id real (UUID) da lista selecionada
+        const brindeObj = estoques.find(e => e.estoque_id === id);
+        return brindeObj?.brinde_id;
+      }).filter(Boolean);
+
       const { error } = await supabase
         .from('brindes')
-        .update({
-          acao_id: formAjuste.acao_id === 'none' ? null : formAjuste.acao_id || null,
-          campanha_id: formAjuste.campanha_id === 'none' ? null : formAjuste.campanha_id || null,
-        })
-        .eq('id', selectedBrinde.brinde_id);
+        .update(updateData)
+        .in('id', brindesIdsParaAtualizar);
 
       if (error) throw error;
-      toast.success('Brinde vinculado com sucesso!');
-      setModalGerenciarOpen(false);
+      toast.success(`${brindesIdsParaAtualizar.length} brinde(s) vinculados com sucesso!`);
+      setModalVincularOpen(false);
+      setBrindesSelecionadosParaVincular([]);
+      setVincIdSelecionado('');
       loadBrindes();
     } catch (error: any) {
-      toast.error('Erro ao vincular brinde: ' + error.message);
+      toast.error('Erro ao vincular brindes: ' + error.message);
     } finally {
       setSubmitting(false);
     }
+  }
+
+  const handleToggleBrindeVincular = (estoqueId: string) => {
+    setBrindesSelecionadosParaVincular(prev => 
+      prev.includes(estoqueId) 
+        ? prev.filter(id => id !== estoqueId) 
+        : [...prev, estoqueId]
+    );
   }
 
   // --- IMPORTAR E EXPORTAR ---
@@ -258,18 +348,6 @@ export default function Brindes() {
     toast.success('Planilha exportada com sucesso!')
   }
 
-  // DOWNLOAD DO MODELO DE VÍNCULOS
-  const handleBaixarModeloVinculos = () => {
-    const dadosModelo = [
-      { 'Cód. Boni': 'TESTE-002', 'Cód. Loja': 'L35', 'Nome da Ação': 'BAUNY', 'Nome da Campanha': '' },
-      { 'Cód. Boni': 'TESTE-007', 'Cód. Loja': 'L83', 'Nome da Ação': '', 'Nome da Campanha': 'Corridinha Color Affair' },
-    ]
-    const ws = XLSX.utils.json_to_sheet(dadosModelo)
-    const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, ws, "Modelo_Vinculos")
-    XLSX.writeFile(wb, 'modelo_vinculos.xlsx')
-  }
-
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -284,29 +362,7 @@ export default function Brindes() {
       
       setResultadoImportacao(null)
       setDadosImportacao(data)
-      setVinculoGlobal('none')
-      setBuscaVinculoGlobal('')
       setModalImportarOpen(true)
-    }
-    reader.readAsBinaryString(file)
-    e.target.value = ''
-  }
-
-  const handleFileVinculosChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-
-    const reader = new FileReader()
-    reader.onload = (evt) => {
-      const bstr = evt.target?.result
-      const wb = XLSX.read(bstr, { type: 'binary' })
-      const wsname = wb.SheetNames[0]
-      const ws = wb.Sheets[wsname]
-      const data = XLSX.utils.sheet_to_json(ws)
-      
-      setResultadoImportacaoVinculos(null)
-      setDadosImportacaoVinculos(data)
-      setModalImportarVinculosOpen(true)
     }
     reader.readAsBinaryString(file)
     e.target.value = ''
@@ -317,10 +373,6 @@ export default function Brindes() {
     setSubmitting(true)
     const erros: { linha: number; motivo: string }[] = []
     let sucessos = 0
-
-    // Prepara o vínculo global
-    const acaoGlobal = vinculoGlobal.startsWith('acao:') ? vinculoGlobal.replace('acao:', '') : null
-    const campanhaGlobal = vinculoGlobal.startsWith('campanha:') ? vinculoGlobal.replace('campanha:', '') : null
 
     try {
       const formatarDataExcel = (val: any) => {
@@ -387,11 +439,7 @@ export default function Brindes() {
 
         if (existente) {
           const { error: errUpd } = await supabase.from('brindes').update({
-            marca, 
-            descricao, 
-            validade: validadeFormatada,
-            ...(acaoGlobal ? { acao_id: acaoGlobal, campanha_id: null } : {}),
-            ...(campanhaGlobal ? { campanha_id: campanhaGlobal, acao_id: null } : {})
+            marca, descricao, validade: validadeFormatada
           }).eq('id', brindeId)
           if (errUpd) {
             erros.push({ linha: linhaPlanilha, motivo: `Erro ao atualizar brinde: ${errUpd.message}` })
@@ -399,13 +447,7 @@ export default function Brindes() {
           }
         } else {
           const { data: novo, error: erroCriacao } = await supabase.from('brindes').insert([{
-            cod_boni: codBoni, 
-            marca, 
-            descricao, 
-            validade: validadeFormatada, 
-            unidade: 'UN',
-            acao_id: acaoGlobal,
-            campanha_id: campanhaGlobal
+            cod_boni: codBoni, marca, descricao, validade: validadeFormatada, unidade: 'UN'
           }]).select().single()
 
           if (erroCriacao) {
@@ -477,112 +519,6 @@ export default function Brindes() {
     }
   }
 
-  // --- PROCESSAR IMPORTAÇÃO DE VÍNCULOS ---
-  const confirmarImportacaoVinculos = async () => {
-    setSubmitting(true)
-    const erros: { linha: number; motivo: string }[] = []
-    let sucessos = 0
-
-    try {
-      // Cria dicionários para busca rápida de Ações e Campanhas pelo nome
-      const acoesPorNome = new Map<string, string>()
-      acoes.forEach(a => acoesPorNome.set(normCodigo(a.nome), a.id))
-      
-      const campanhasPorNome = new Map<string, string>()
-      campanhas.forEach(c => campanhasPorNome.set(normCodigo(c.nome), c.id))
-
-      const lojasPorCodigo = new Map<string, any>()
-      for (const l of lojas) {
-        lojasPorCodigo.set(normCodigo(l.cod_loja), l)
-      }
-
-      for (let i = 0; i < dadosImportacaoVinculos.length; i++) {
-        const row: any = dadosImportacaoVinculos[i]
-        const linhaPlanilha = i + 2
-
-        const codBoni = String(row['Cód. Boni'] || '').trim()
-        const codLojaRaw = row['Cód. Loja'] ?? row['Loja'] ?? row['cod_loja'] ?? ''
-        const codLoja = normCodigo(codLojaRaw)
-        const nomeAcao = String(row['Nome da Ação'] || row['Ação'] || '').trim()
-        const nomeCampanha = String(row['Nome da Campanha'] || row['Campanha'] || '').trim()
-
-        if (!codBoni || !codLoja) {
-          erros.push({ linha: linhaPlanilha, motivo: 'Cód. Boni e Cód. Loja são obrigatórios.' })
-          continue
-        }
-
-        if (!nomeAcao && !nomeCampanha) {
-          erros.push({ linha: linhaPlanilha, motivo: 'Preencha o Nome da Ação ou o Nome da Campanha.' })
-          continue
-        }
-
-        const loja = lojasPorCodigo.get(codLoja)
-        if (!loja) {
-          erros.push({ linha: linhaPlanilha, motivo: `Loja "${codLojaRaw}" não encontrada.` })
-          continue
-        }
-
-        // Busca o ID da ação ou campanha baseado no nome
-        let acaoId = nomeAcao ? acoesPorNome.get(normCodigo(nomeAcao)) : null
-        let campanhaId = nomeCampanha ? campanhasPorNome.get(normCodigo(nomeCampanha)) : null
-
-        if (nomeAcao && !acaoId) {
-          erros.push({ linha: linhaPlanilha, motivo: `Ação "${nomeAcao}" não encontrada no sistema.` })
-          continue
-        }
-        if (nomeCampanha && !campanhaId) {
-          erros.push({ linha: linhaPlanilha, motivo: `Campanha "${nomeCampanha}" não encontrada no sistema.` })
-          continue
-        }
-
-        // Busca o brinde na base
-        const { data: brinde, error: errBrinde } = await supabase
-          .from('brindes')
-          .select('id')
-          .eq('cod_boni', codBoni)
-          .maybeSingle()
-
-        if (errBrinde) {
-          erros.push({ linha: linhaPlanilha, motivo: `Erro ao buscar brinde: ${errBrinde.message}` })
-          continue
-        }
-
-        if (!brinde) {
-          erros.push({ linha: linhaPlanilha, motivo: `Brinde ${codBoni} não encontrado no sistema.` })
-          continue
-        }
-
-        // Atualiza o brinde
-        const { error: errUpdate } = await supabase
-          .from('brindes')
-          .update({
-            acao_id: acaoId || null,
-            campanha_id: campanhaId || null
-          })
-          .eq('id', brinde.id)
-
-        if (errUpdate) {
-          erros.push({ linha: linhaPlanilha, motivo: `Erro ao atualizar vínculo: ${errUpdate.message}` })
-          continue
-        }
-
-        sucessos++
-      }
-
-      setResultadoImportacaoVinculos({ sucessos, erros })
-
-      if (sucessos > 0) toast.success(`${sucessos} vínculo(s) atualizado(s)!`)
-      if (erros.length > 0) toast.error(`${erros.length} linha(s) com erro.`)
-      
-      if (erros.length === 0) setModalImportarVinculosOpen(false)
-      loadBrindes()
-    } catch (error: any) {
-      toast.error('Erro inesperado na importação de vínculos.')
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
   // --- FILTROS ---
   const dadosFiltrados = estoques.filter(item => {
     const termoBusca = busca.toLowerCase()
@@ -612,16 +548,9 @@ export default function Brindes() {
     return new Date(`${dataStr}T00:00:00`).toLocaleDateString('pt-BR')
   }
 
-  // Filtra as opções de vínculo global baseado no campo de busca
-  const opcoesVinculoFiltradas = [
-    { value: 'none', label: 'Nenhum (Manter Avulso)' },
-    ...acoes
-      .filter(a => normCodigo(a.nome).includes(normCodigo(buscaVinculoGlobal)))
-      .map(a => ({ value: `acao:${a.id}`, label: `Ação: ${a.nome}` })),
-    ...campanhas
-      .filter(c => normCodigo(c.nome).includes(normCodigo(buscaVinculoGlobal)))
-      .map(c => ({ value: `campanha:${c.id}`, label: `Campanha: ${c.nome}` }))
-  ]
+  const todasOpcoesVinc = vincTipo === 'acao' 
+    ? acoes.map(a => ({ value: a.id, label: a.nome }))
+    : campanhas.map(c => ({ value: c.id, label: c.nome }))
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -671,22 +600,11 @@ export default function Brindes() {
               style={{ display: 'none' }} 
               onChange={handleFileChange} 
             />
-
-            <div className="flex flex-col gap-1">
-              <Button variant="outline" onClick={() => fileInputVinculosRef.current?.click()} className="whitespace-nowrap border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100">
-                <LinkIcon className="h-4 w-4 mr-2" /> Importar Vínculos
-              </Button>
-              <Button variant="link" size="sm" className="text-[10px] h-4 p-0 text-gray-500 hover:text-blue-600" onClick={handleBaixarModeloVinculos}>
-                Baixar planilha modelo
-              </Button>
-            </div>
-            <input 
-              type="file" 
-              accept=".xlsx, .xls, .csv" 
-              ref={fileInputVinculosRef} 
-              style={{ display: 'none' }} 
-              onChange={handleFileVinculosChange} 
-            />
+            
+            {/* NOVO BOTÃO DE VINCULAR */}
+            <Button onClick={() => setModalVincularOpen(true)} className="flex-1 lg:flex-none bg-blue-600 hover:bg-blue-700 text-white whitespace-nowrap">
+              <LinkIcon className="h-4 w-4 mr-2" /> Vincular Brindes
+            </Button>
 
             <Button onClick={() => setModalNovoOpen(true)} className="flex-1 lg:flex-none bg-pink-600 hover:bg-pink-700 whitespace-nowrap">
               <Plus className="mr-2 h-4 w-4" /> Novo Brinde
@@ -865,13 +783,13 @@ export default function Brindes() {
         </DialogContent>
       </Dialog>
 
-      {/* MODAL: GERENCIAR (Admin) */}
+      {/* MODAL: GERENCIAR (Admin - Ajustes básicos) */}
       <Dialog open={modalGerenciarOpen} onOpenChange={setModalGerenciarOpen}>
         <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle>Ajustar Estoque: {selectedBrinde?.descricao}</DialogTitle>
             <DialogDescription>
-              Altere o saldo ou vincule este brinde a uma Ação/Campanha.
+              Altere o saldo deste brinde na loja.
             </DialogDescription>
           </DialogHeader>
 
@@ -881,38 +799,6 @@ export default function Brindes() {
               <p className="text-2xl font-bold text-pink-600">{selectedBrinde?.saldo_loja} un.</p>
             </div>
 
-            {/* VÍNCULO DE AÇÃO E CAMPANHA */}
-            <div className="grid grid-cols-2 gap-4 bg-blue-50/50 p-3 rounded-md border border-blue-100">
-              <div className="space-y-2">
-                <Label className="text-blue-900">Vincular a Ação (Trade)</Label>
-                <Select value={formAjuste.acao_id} onValueChange={v => setFormAjuste({...formAjuste, acao_id: v, campanha_id: ''})}>
-                  <SelectTrigger><SelectValue placeholder="Nenhuma" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Nenhuma</SelectItem>
-                    {acoes.map(a => <SelectItem key={a.id} value={String(a.id)}>{a.nome}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label className="text-blue-900">Vincular a Campanha</Label>
-                <Select value={formAjuste.campanha_id} onValueChange={v => setFormAjuste({...formAjuste, campanha_id: v, acao_id: ''})}>
-                  <SelectTrigger><SelectValue placeholder="Nenhuma" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Nenhuma</SelectItem>
-                    {campanhas.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.nome}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="col-span-2 flex justify-end mt-2">
-                <Button type="button" variant="secondary" size="sm" onClick={handleVincularBrinde} disabled={submitting}>
-                  Salvar Vínculo
-                </Button>
-              </div>
-            </div>
-
-            <hr className="border-gray-200" />
-
-            {/* AJUSTE DE SALDO */}
             <div className="space-y-4">
               <div className="space-y-2">
                 <Label>Tipo de Ajuste de Saldo</Label>
@@ -950,7 +836,99 @@ export default function Brindes() {
           <DialogFooter className="flex justify-between sm:justify-between w-full">
             <Button variant="outline" onClick={() => setModalGerenciarOpen(false)}>Fechar</Button>
             <Button onClick={handleAjustarEstoque} disabled={submitting} className="bg-pink-600">
-              {submitting ? 'Processando...' : 'Confirmar Ajuste de Saldo'}
+              {submitting ? 'Processando...' : 'Confirmar Ajuste'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* NOVO MODAL: VINCULAR BRINDES EM MASSA */}
+      <Dialog open={modalVincularOpen} onOpenChange={setModalVincularOpen}>
+        <DialogContent className="max-w-4xl h-[80vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <LinkIcon className="h-5 w-5 text-blue-600" />
+              Vincular Brindes em Massa
+            </DialogTitle>
+            <DialogDescription>
+              Selecione o tipo, busque a Ação/Campanha e marque os brindes que deseja vincular.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex flex-col md:flex-row gap-4 py-2 border-b pb-4">
+            <div className="w-full md:w-[200px] space-y-2">
+              <Label>Tipo de Vínculo</Label>
+              <Select 
+                value={vincTipo} 
+                onValueChange={(v) => {
+                  setVincTipo(v);
+                  setVincIdSelecionado('');
+                }}
+              >
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="acao">Ação (Trade)</SelectItem>
+                  <SelectItem value="campanha">Campanha (Marketing)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            
+            <div className="flex-1 space-y-2">
+              <Label>Pesquisar {vincTipo === 'acao' ? 'Ação' : 'Campanha'}</Label>
+              <SearchableSelect 
+                options={todasOpcoesVinc}
+                value={vincIdSelecionado}
+                onChange={setVincIdSelecionado}
+                placeholder={`Digite para buscar a ${vincTipo}...`}
+              />
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-auto border rounded-md mt-2">
+            <Table>
+              <TableHeader className="sticky top-0 bg-white z-10">
+                <TableRow>
+                  <TableHead className="w-[50px]"></TableHead>
+                  <TableHead>Cód. Boni</TableHead>
+                  <TableHead>Descrição</TableHead>
+                  <TableHead>Loja</TableHead>
+                  <TableHead>Vínculo Atual</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {dadosFiltrados.map((item) => (
+                  <TableRow key={item.estoque_id}>
+                    <TableCell>
+                      <Checkbox 
+                        checked={brindesSelecionadosParaVincular.includes(item.estoque_id)}
+                        onCheckedChange={() => handleToggleBrindeVincular(item.estoque_id)}
+                      />
+                    </TableCell>
+                    <TableCell className="font-medium">{item.cod_boni}</TableCell>
+                    <TableCell>{item.descricao}</TableCell>
+                    <TableCell>{item.cod_loja} - {item.nome_loja}</TableCell>
+                    <TableCell>
+                      {item.acao_nome ? (
+                        <Badge variant="outline" className="bg-pink-50 text-pink-700 border-pink-200">{item.acao_nome}</Badge>
+                      ) : item.campanha_nome ? (
+                        <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">{item.campanha_nome}</Badge>
+                      ) : (
+                        <span className="text-muted-foreground text-xs">Avulso</span>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+
+          <DialogFooter className="mt-4">
+            <div className="flex-1 text-sm text-muted-foreground flex items-center">
+              {brindesSelecionadosParaVincular.length} brinde(s) selecionado(s)
+            </div>
+            <Button variant="outline" onClick={() => setModalVincularOpen(false)}>Cancelar</Button>
+            <Button onClick={handleSalvarVinculos} disabled={submitting || brindesSelecionadosParaVincular.length === 0 || !vincIdSelecionado} className="bg-blue-600 text-white">
+              {submitting ? 'Vinculando...' : 'Aplicar Vínculo'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1034,35 +1012,10 @@ export default function Brindes() {
               Pré-visualização da Importação de Estoque
             </DialogTitle>
             <DialogDescription>
-              Selecione a Ação/Campanha abaixo caso queira vincular todos os brindes desta planilha.
+              Confira os dados lidos da planilha antes de salvar no sistema.
             </DialogDescription>
           </DialogHeader>
           
-          <div className="flex items-center gap-4 mb-2 p-3 bg-gray-50 border rounded-md">
-            <Label className="whitespace-nowrap">Vincular em massa:</Label>
-            <div className="flex-1 flex gap-2">
-              <Input 
-                placeholder="Digite para buscar a ação ou campanha..." 
-                value={buscaVinculoGlobal}
-                onChange={e => setBuscaVinculoGlobal(e.target.value)}
-                className="h-9"
-              />
-              <Select value={vinculoGlobal} onValueChange={setVinculoGlobal}>
-                <SelectTrigger className="w-[280px]">
-                  <SelectValue placeholder="Nenhum (Manter Avulso)" />
-                </SelectTrigger>
-                <SelectContent>
-                  {opcoesVinculoFiltradas.map(op => (
-                    <SelectItem key={op.value} value={op.value}>{op.label}</SelectItem>
-                  ))}
-                  {opcoesVinculoFiltradas.length === 1 && (
-                    <SelectItem value="no_results" disabled>Nenhum resultado encontrado</SelectItem>
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
           <div className="max-h-[60vh] overflow-auto border rounded-md">
             <Table>
               <TableHeader>
@@ -1108,71 +1061,6 @@ export default function Brindes() {
             <Button variant="outline" onClick={() => setModalImportarOpen(false)}>Fechar</Button>
             <Button onClick={confirmarImportacao} disabled={submitting} className="bg-green-600 hover:bg-green-700">
               {submitting ? 'Processando...' : 'Confirmar e Salvar no Banco'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* MODAL DE IMPORTAÇÃO DE VÍNCULOS */}
-      <Dialog open={modalImportarVinculosOpen} onOpenChange={setModalImportarVinculosOpen}>
-        <DialogContent className="max-w-4xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <LinkIcon className="h-5 w-5 text-blue-600" /> 
-              Pré-visualização de Vínculos em Massa
-            </DialogTitle>
-            <DialogDescription>
-              O sistema vai buscar as Ações/Campanhas pelos nomes exatos preenchidos.
-              <br />
-              <Button variant="link" size="sm" className="p-0 h-auto text-blue-600" onClick={handleBaixarModeloVinculos}>
-                Baixar planilha modelo
-              </Button>
-            </DialogDescription>
-          </DialogHeader>
-          
-          <div className="max-h-[60vh] overflow-auto border rounded-md">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Cód. Boni</TableHead>
-                  <TableHead>Cód. Loja</TableHead>
-                  <TableHead>Nome da Ação</TableHead>
-                  <TableHead>Nome da Campanha</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {dadosImportacaoVinculos.map((row: any, idx) => (
-                  <TableRow key={idx}>
-                    <TableCell>{row['Cód. Boni']}</TableCell>
-                    <TableCell>{row['Cód. Loja'] ?? row['Loja'] ?? row['cod_loja']}</TableCell>
-                    <TableCell>{row['Nome da Ação'] ?? row['Ação']}</TableCell>
-                    <TableCell>{row['Nome da Campanha'] ?? row['Campanha']}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-
-          {resultadoImportacaoVinculos && (
-            <div className="rounded-md border p-3 text-sm space-y-2 max-h-48 overflow-auto">
-              <p className="font-medium">
-                {resultadoImportacaoVinculos.sucessos} vínculo(s) atualizado(s)
-                {resultadoImportacaoVinculos.erros.length > 0 && ` · ${resultadoImportacaoVinculos.erros.length} erro(s)`}
-              </p>
-              {resultadoImportacaoVinculos.erros.length > 0 && (
-                <ul className="list-disc pl-5 text-red-600 space-y-1">
-                  {resultadoImportacaoVinculos.erros.map((e, idx) => (
-                    <li key={idx}>Linha {e.linha}: {e.motivo}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setModalImportarVinculosOpen(false)}>Fechar</Button>
-            <Button onClick={confirmarImportacaoVinculos} disabled={submitting} className="bg-blue-600 hover:bg-blue-700 text-white">
-              {submitting ? 'Processando...' : 'Confirmar Vínculos'}
             </Button>
           </DialogFooter>
         </DialogContent>
