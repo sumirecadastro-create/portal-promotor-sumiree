@@ -23,25 +23,25 @@ import {
   Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList
 } from '@/components/ui/command'
 import { toast } from 'sonner'
-import { 
-  Plus, CalendarDays, Search, Settings2, Download, Upload, 
-  FileSpreadsheet, Link as LinkIcon, Check, ChevronsUpDown 
+import {
+  Plus, CalendarDays, Search, Settings2, Download, Upload,
+  FileSpreadsheet, Link as LinkIcon, Check, ChevronsUpDown
 } from 'lucide-react'
 import * as XLSX from 'xlsx'
 
 const normCodigo = (v: unknown) =>
   String(v ?? '').trim().toUpperCase().replace(/\s+/g, '')
 
-function SearchableSelect({ 
-  options, 
-  value, 
-  onChange, 
-  placeholder 
-}: { 
-  options: { value: string, label: string }[], 
-  value: string, 
-  onChange: (val: string) => void, 
-  placeholder: string 
+function SearchableSelect({
+  options,
+  value,
+  onChange,
+  placeholder
+}: {
+  options: { value: string, label: string }[],
+  value: string,
+  onChange: (val: string) => void,
+  placeholder: string
 }) {
   const [open, setOpen] = useState(false)
   const selectedLabel = options.find((opt) => opt.value === value)?.label
@@ -102,7 +102,7 @@ export default function Brindes() {
   const [modalImportarOpen, setModalImportarOpen] = useState(false)
   const [modalVincularOpen, setModalVincularOpen] = useState(false)
   const [modalImportarVinculosOpen, setModalImportarVinculosOpen] = useState(false)
-  
+
   const [selectedBrinde, setSelectedBrinde] = useState<any>(null)
   const [qtdMovimentacao, setQtdMovimentacao] = useState(1)
   const [submitting, setSubmitting] = useState(false)
@@ -111,10 +111,10 @@ export default function Brindes() {
   const [acoes, setAcoes] = useState<any[]>([])
   const [campanhas, setCampanhas] = useState<any[]>([])
   const [lojas, setLojas] = useState<any[]>([])
-  
+
   // Form de Novo Brinde
   const [formBrinde, setFormBrinde] = useState({
-    cod_boni: '', marca: '', descricao: '', validade: '', unidade: 'UN', 
+    cod_boni: '', marca: '', descricao: '', validade: '', unidade: 'UN',
     acao_id: '', campanha_id: '', loja_id: '', quantidade: 0
   })
 
@@ -149,8 +149,12 @@ export default function Brindes() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const fileInputVinculosRef = useRef<HTMLInputElement>(null)
 
-  const loadBrindes = async () => {
-    setLoading(true)
+  /**
+   * Carrega a lista de brindes.
+   * @param showLoading quando false, não exibe o spinner (útil em refresh pós-ação)
+   */
+  const loadBrindes = async (showLoading = true) => {
+    if (showLoading) setLoading(true)
     try {
       let query = supabase.from('vw_brindes_gestao').select('*')
       if (!isAdmin && userLojaId) {
@@ -163,7 +167,7 @@ export default function Brindes() {
       console.error(error)
       toast.error('Erro ao carregar lista de brindes.')
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }
 
@@ -205,7 +209,7 @@ export default function Brindes() {
       toast.success('Baixa registrada!')
       setModalBaixaOpen(false)
       setQtdMovimentacao(1)
-      loadBrindes()
+      await loadBrindes(false)
     } catch (error: any) {
       toast.error(error.message || 'Erro ao registrar baixa.')
     } finally {
@@ -251,7 +255,7 @@ export default function Brindes() {
       toast.success('Brinde cadastrado com sucesso!')
       setModalNovoOpen(false)
       setFormBrinde({ cod_boni: '', marca: '', descricao: '', validade: '', unidade: 'UN', acao_id: '', campanha_id: '', loja_id: '', quantidade: 0 })
-      loadBrindes()
+      await loadBrindes(false)
     } catch (error: any) {
       toast.error(error.message || 'Erro ao cadastrar brinde.')
     } finally {
@@ -276,7 +280,7 @@ export default function Brindes() {
       if (error) throw error
       toast.success('Estoque ajustado com sucesso!')
       setModalGerenciarOpen(false)
-      loadBrindes()
+      await loadBrindes(false)
     } catch (error: any) {
       toast.error(error.message || 'Erro ao ajustar estoque.')
     } finally {
@@ -297,14 +301,13 @@ export default function Brindes() {
 
     setSubmitting(true);
     try {
-      const updateData = vincTipo === 'acao' 
+      const updateData = vincTipo === 'acao'
         ? { acao_id: vincIdSelecionado, campanha_id: null }
         : { campanha_id: vincIdSelecionado, acao_id: null };
 
-      const brindesIdsParaAtualizar = brindesSelecionadosParaVincular.map(id => {
-        const brindeObj = estoques.find(e => e.estoque_id === id);
-        return brindeObj?.brinde_id;
-      }).filter(Boolean);
+      const brindesIdsParaAtualizar = brindesSelecionadosParaVincular
+        .map(id => estoques.find(e => e.estoque_id === id)?.brinde_id)
+        .filter(Boolean);
 
       const { error } = await supabase
         .from('brindes')
@@ -312,18 +315,15 @@ export default function Brindes() {
         .in('id', brindesIdsParaAtualizar);
 
       if (error) throw error;
-      
-      toast.success(`${brindesIdsParaAtualizar.length} brinde(s) vinculados com sucesso!`);
-      
+
+      toast.success('Vínculo aplicado com sucesso!');
+
       setModalVincularOpen(false);
       setBrindesSelecionadosParaVincular([]);
       setVincIdSelecionado('');
 
-      // 🔥 FORÇA O RELOAD DA PÁGINA PARA LIMPAR O CACHE DA VIEW
-      setTimeout(() => {
-        window.location.reload();
-      }, 1000);
-
+      // Atualiza a lista sem recarregar a página
+      await loadBrindes(false);
     } catch (error: any) {
       toast.error('Erro ao vincular brindes: ' + error.message);
     } finally {
@@ -332,9 +332,9 @@ export default function Brindes() {
   }
 
   const handleToggleBrindeVincular = (estoqueId: string) => {
-    setBrindesSelecionadosParaVincular(prev => 
-      prev.includes(estoqueId) 
-        ? prev.filter(id => id !== estoqueId) 
+    setBrindesSelecionadosParaVincular(prev =>
+      prev.includes(estoqueId)
+        ? prev.filter(id => id !== estoqueId)
         : [...prev, estoqueId]
     );
   }
@@ -382,7 +382,7 @@ export default function Brindes() {
       const wsname = wb.SheetNames[0]
       const ws = wb.Sheets[wsname]
       const data = XLSX.utils.sheet_to_json(ws)
-      
+
       setResultadoImportacao(null)
       setDadosImportacao(data)
       setModalImportarOpen(true)
@@ -402,7 +402,7 @@ export default function Brindes() {
       const wsname = wb.SheetNames[0]
       const ws = wb.Sheets[wsname]
       const data = XLSX.utils.sheet_to_json(ws)
-      
+
       setResultadoImportacaoVinculos(null)
       setDadosImportacaoVinculos(data)
       setModalImportarVinculosOpen(true)
@@ -538,10 +538,10 @@ export default function Brindes() {
               brinde_id: brindeId,
               tipo: 'entrada_central',
               quantidade: quantidade,
-              loja_destino_id: String(loja.id), 
+              loja_destino_id: String(loja.id),
               observacao: 'Importação via planilha'
             });
-            
+
           if (errMov) console.warn('Aviso: Saldo atualizado, mas o histórico falhou:', errMov);
         }
 
@@ -552,9 +552,9 @@ export default function Brindes() {
 
       if (sucessos > 0) toast.success(`${sucessos} brinde(s) importado(s)!`)
       if (erros.length > 0) toast.error(`${erros.length} linha(s) com erro.`)
-      
+
       if (erros.length === 0) setModalImportarOpen(false)
-      loadBrindes()
+      await loadBrindes(false)
     } catch (error: any) {
       toast.error('Erro inesperado na importação.')
     } finally {
@@ -571,7 +571,7 @@ export default function Brindes() {
     try {
       const acoesPorNome = new Map<string, string>()
       acoes.forEach(a => acoesPorNome.set(normCodigo(a.nome), a.id))
-      
+
       const campanhasPorNome = new Map<string, string>()
       campanhas.forEach(c => campanhasPorNome.set(normCodigo(c.nome), c.id))
 
@@ -654,15 +654,13 @@ export default function Brindes() {
 
       if (sucessos > 0) toast.success(`${sucessos} vínculo(s) atualizado(s)!`)
       if (erros.length > 0) toast.error(`${erros.length} linha(s) com erro.`)
-      
+
       if (erros.length === 0) {
         setModalImportarVinculosOpen(false);
-        // 🔥 FORÇA O RELOAD DA PÁGINA AQUI TAMBÉM
-        setTimeout(() => {
-          window.location.reload();
-        }, 1000);
       }
 
+      // Atualiza a lista sem recarregar a página
+      await loadBrindes(false);
     } catch (error: any) {
       toast.error('Erro inesperado na importação de vínculos.')
     } finally {
@@ -673,13 +671,13 @@ export default function Brindes() {
   // --- FILTROS ---
   const dadosFiltrados = estoques.filter(item => {
     const termoBusca = busca.toLowerCase()
-    const matchBusca = 
+    const matchBusca =
       item.descricao?.toLowerCase().includes(termoBusca) ||
       item.cod_boni?.toLowerCase().includes(termoBusca) ||
       item.marca?.toLowerCase().includes(termoBusca) ||
       item.nome_loja?.toLowerCase().includes(termoBusca) ||
       item.cod_loja?.toLowerCase().includes(termoBusca)
-    
+
     const setorItem = item.setor || item.campanha_setor || 'trade'
     const matchSetor = filtroSetor === 'todos' || setorItem === filtroSetor
 
@@ -699,7 +697,7 @@ export default function Brindes() {
     return new Date(`${dataStr}T00:00:00`).toLocaleDateString('pt-BR')
   }
 
-  const todasOpcoesVinc = vincTipo === 'acao' 
+  const todasOpcoesVinc = vincTipo === 'acao'
     ? acoes.map(a => ({ value: a.id, label: a.nome }))
     : campanhas.map(c => ({ value: c.id, label: c.nome }))
 
@@ -718,14 +716,14 @@ export default function Brindes() {
         <div className="flex flex-col lg:flex-row gap-2 items-center bg-white p-2 rounded-lg border shadow-sm">
           <div className="relative flex-1 w-full">
             <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input 
-              placeholder="Buscar brinde, marca ou loja..." 
-              className="pl-8" 
+            <Input
+              placeholder="Buscar brinde, marca ou loja..."
+              className="pl-8"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
             />
           </div>
-          
+
           <Select value={filtroSetor} onValueChange={setFiltroSetor}>
             <SelectTrigger className="w-full lg:w-[130px]">
               <SelectValue placeholder="Setor" />
@@ -741,16 +739,16 @@ export default function Brindes() {
             <Button variant="outline" onClick={handleExportar} className="flex-1 lg:flex-none whitespace-nowrap">
               <Download className="h-4 w-4 mr-2" /> Exportar
             </Button>
-            
+
             <Button variant="outline" onClick={() => fileInputRef.current?.click()} className="flex-1 lg:flex-none whitespace-nowrap">
               <Upload className="h-4 w-4 mr-2" /> Importar Estoque
             </Button>
-            <input 
-              type="file" 
-              accept=".xlsx, .xls, .csv" 
-              ref={fileInputRef} 
-              style={{ display: 'none' }} 
-              onChange={handleFileChange} 
+            <input
+              type="file"
+              accept=".xlsx, .xls, .csv"
+              ref={fileInputRef}
+              style={{ display: 'none' }}
+              onChange={handleFileChange}
             />
 
             <Button onClick={() => setModalVincularOpen(true)} className="flex-1 lg:flex-none bg-blue-600 hover:bg-blue-700 text-white whitespace-nowrap">
@@ -761,12 +759,12 @@ export default function Brindes() {
               <Button onClick={() => fileInputVinculosRef.current?.click()} className="bg-indigo-600 hover:bg-indigo-700 text-white whitespace-nowrap">
                 <FileSpreadsheet className="h-4 w-4 mr-2" /> Importar Vínculos
               </Button>
-              <input 
-                type="file" 
-                accept=".xlsx, .xls, .csv" 
-                ref={fileInputVinculosRef} 
-                style={{ display: 'none' }} 
-                onChange={handleFileVinculosChange} 
+              <input
+                type="file"
+                accept=".xlsx, .xls, .csv"
+                ref={fileInputVinculosRef}
+                style={{ display: 'none' }}
+                onChange={handleFileVinculosChange}
               />
               <Button variant="link" size="sm" className="text-[10px] h-3 p-0 text-gray-500 hover:text-indigo-600" onClick={handleBaixarModeloVinculos}>
                 Baixar planilha modelo
@@ -784,9 +782,9 @@ export default function Brindes() {
         <div className="flex gap-2 items-center w-full sm:w-72">
           <div className="relative w-full">
             <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input 
-              placeholder="Buscar brinde..." 
-              className="pl-8" 
+            <Input
+              placeholder="Buscar brinde..."
+              className="pl-8"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
             />
@@ -851,8 +849,8 @@ export default function Brindes() {
                       <TableCell className="text-xs text-muted-foreground">
                         <div className="flex items-center gap-1">
                           <CalendarDays className="h-3 w-3" />
-                          {item.acao_inicio ? `${formatarData(item.acao_inicio)} a ${formatarData(item.acao_fim)}` : 
-                           item.campanha_inicio ? `${formatarData(item.campanha_inicio)} a ${formatarData(item.campanha_fim)}` : '-'}
+                          {item.acao_inicio ? `${formatarData(item.acao_inicio)} a ${formatarData(item.acao_fim)}` :
+                            item.campanha_inicio ? `${formatarData(item.campanha_inicio)} a ${formatarData(item.campanha_fim)}` : '-'}
                         </div>
                       </TableCell>
                       <TableCell>
@@ -868,14 +866,14 @@ export default function Brindes() {
                       </TableCell>
                       <TableCell className="text-right">
                         {isAdmin ? (
-                          <Button 
-                            variant="secondary" 
+                          <Button
+                            variant="secondary"
                             size="sm"
                             onClick={() => {
                               setSelectedBrinde(item)
-                              setFormAjuste({ 
-                                tipo: 'entrada', 
-                                quantidade: 1, 
+                              setFormAjuste({
+                                tipo: 'entrada',
+                                quantidade: 1,
                                 observacao: '',
                                 acao_id: item.acao_id || 'none',
                                 campanha_id: item.campanha_id || 'none'
@@ -886,8 +884,8 @@ export default function Brindes() {
                             <Settings2 className="h-4 w-4 mr-1" /> Gerenciar
                           </Button>
                         ) : (
-                          <Button 
-                            variant="outline" 
+                          <Button
+                            variant="outline"
                             size="sm"
                             onClick={() => {
                               setSelectedBrinde(item)
@@ -981,17 +979,17 @@ export default function Brindes() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Quantidade</Label>
-                  <Input 
-                    type="number" 
-                    min="1" 
-                    value={formAjuste.quantidade} 
-                    onChange={(e) => setFormAjuste({...formAjuste, quantidade: Number(e.target.value)})} 
+                  <Input
+                    type="number"
+                    min="1"
+                    value={formAjuste.quantidade}
+                    onChange={(e) => setFormAjuste({...formAjuste, quantidade: Number(e.target.value)})}
                   />
                 </div>
                 <div className="space-y-2">
                   <Label>Motivo (Opcional)</Label>
-                  <Input 
-                    placeholder="Ex: Reposição, Avaria..." 
+                  <Input
+                    placeholder="Ex: Reposição, Avaria..."
                     value={formAjuste.observacao}
                     onChange={(e) => setFormAjuste({...formAjuste, observacao: e.target.value})}
                   />
@@ -1025,8 +1023,8 @@ export default function Brindes() {
           <div className="flex flex-col md:flex-row gap-4 py-2 border-b pb-4">
             <div className="w-full md:w-[200px] space-y-2">
               <Label>Tipo de Vínculo</Label>
-              <Select 
-                value={vincTipo} 
+              <Select
+                value={vincTipo}
                 onValueChange={(v) => {
                   setVincTipo(v);
                   setVincIdSelecionado('');
@@ -1039,10 +1037,10 @@ export default function Brindes() {
                 </SelectContent>
               </Select>
             </div>
-            
+
             <div className="flex-1 space-y-2">
               <Label>Pesquisar {vincTipo === 'acao' ? 'Ação' : 'Campanha'}</Label>
-              <SearchableSelect 
+              <SearchableSelect
                 options={todasOpcoesVinc}
                 value={vincIdSelecionado}
                 onChange={setVincIdSelecionado}
@@ -1066,7 +1064,7 @@ export default function Brindes() {
                 {dadosFiltrados.map((item) => (
                   <TableRow key={item.estoque_id}>
                     <TableCell>
-                      <Checkbox 
+                      <Checkbox
                         checked={brindesSelecionadosParaVincular.includes(item.estoque_id)}
                         onCheckedChange={() => handleToggleBrindeVincular(item.estoque_id)}
                       />
@@ -1120,7 +1118,7 @@ export default function Brindes() {
               <Label>Descrição *</Label>
               <Input value={formBrinde.descricao} onChange={e => setFormBrinde({...formBrinde, descricao: e.target.value})} />
             </div>
-            
+
             <div className="space-y-2">
               <Label>Loja de Destino *</Label>
               <Select value={formBrinde.loja_id} onValueChange={v => setFormBrinde({...formBrinde, loja_id: v})}>
@@ -1175,14 +1173,14 @@ export default function Brindes() {
         <DialogContent className="max-w-4xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <FileSpreadsheet className="h-5 w-5 text-green-600" /> 
+              <FileSpreadsheet className="h-5 w-5 text-green-600" />
               Pré-visualização da Importação de Estoque
             </DialogTitle>
             <DialogDescription>
               Confira os dados lidos da planilha antes de salvar no sistema.
             </DialogDescription>
           </DialogHeader>
-          
+
           <div className="max-h-[60vh] overflow-auto border rounded-md">
             <Table>
               <TableHeader>
@@ -1238,7 +1236,7 @@ export default function Brindes() {
         <DialogContent className="max-w-4xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <LinkIcon className="h-5 w-5 text-indigo-600" /> 
+              <LinkIcon className="h-5 w-5 text-indigo-600" />
               Pré-visualização de Vínculos (Planilha)
             </DialogTitle>
             <DialogDescription>
@@ -1249,7 +1247,7 @@ export default function Brindes() {
               </Button>
             </DialogDescription>
           </DialogHeader>
-          
+
           <div className="max-h-[60vh] overflow-auto border rounded-md">
             <Table>
               <TableHeader>
