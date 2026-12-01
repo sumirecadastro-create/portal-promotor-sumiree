@@ -149,10 +149,6 @@ export default function Brindes() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const fileInputVinculosRef = useRef<HTMLInputElement>(null)
 
-  /**
-   * Carrega a lista de brindes.
-   * @param showLoading quando false, não exibe o spinner (útil em refresh pós-ação)
-   */
   const loadBrindes = async (showLoading = true) => {
     if (showLoading) setLoading(true)
     try {
@@ -301,13 +297,16 @@ export default function Brindes() {
 
     setSubmitting(true);
     try {
+      // Pega os IDs únicos dos brindes (ignora duplicatas da mesma loja)
+      const brindesIdsParaAtualizar = Array.from(new Set(
+        brindesSelecionadosParaVincular
+          .map(id => estoques.find(e => e.estoque_id === id)?.brinde_id)
+          .filter(Boolean)
+      ));
+
       const updateData = vincTipo === 'acao'
         ? { acao_id: vincIdSelecionado, campanha_id: null }
         : { campanha_id: vincIdSelecionado, acao_id: null };
-
-      const brindesIdsParaAtualizar = brindesSelecionadosParaVincular
-        .map(id => estoques.find(e => e.estoque_id === id)?.brinde_id)
-        .filter(Boolean);
 
       const { error } = await supabase
         .from('brindes')
@@ -318,11 +317,12 @@ export default function Brindes() {
 
       toast.success('Vínculo aplicado com sucesso!');
 
+      // Limpa e fecha o modal
       setModalVincularOpen(false);
       setBrindesSelecionadosParaVincular([]);
       setVincIdSelecionado('');
 
-      // Atualiza a lista sem recarregar a página
+      // Força a atualização da tabela logo após fechar o modal
       await loadBrindes(false);
     } catch (error: any) {
       toast.error('Erro ao vincular brindes: ' + error.message);
