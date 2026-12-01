@@ -19,7 +19,7 @@ import { toast } from 'sonner'
 import { Plus, CalendarDays, Search, Settings2, Download, Upload, FileSpreadsheet } from 'lucide-react'
 import * as XLSX from 'xlsx'
 
-// ✅ CORRIGIDO: normalizador único para códigos (trim + upper + remove espaços)
+// Normalizador único para códigos (trim + upper + remove espaços)
 const normCodigo = (v: unknown) =>
   String(v ?? '').trim().toUpperCase().replace(/\s+/g, '')
 
@@ -35,7 +35,7 @@ export default function Brindes() {
   const [modalNovoOpen, setModalNovoOpen] = useState(false)
   const [modalGerenciarOpen, setModalGerenciarOpen] = useState(false)
   const [modalImportarOpen, setModalImportarOpen] = useState(false)
-
+  
   const [selectedBrinde, setSelectedBrinde] = useState<any>(null)
   const [qtdMovimentacao, setQtdMovimentacao] = useState(1)
   const [submitting, setSubmitting] = useState(false)
@@ -44,10 +44,10 @@ export default function Brindes() {
   const [acoes, setAcoes] = useState<any[]>([])
   const [campanhas, setCampanhas] = useState<any[]>([])
   const [lojas, setLojas] = useState<any[]>([])
-
+  
   // Form de Novo Brinde
   const [formBrinde, setFormBrinde] = useState({
-    cod_boni: '', marca: '', descricao: '', validade: '', unidade: 'UN',
+    cod_boni: '', marca: '', descricao: '', validade: '', unidade: 'UN', 
     acao_id: '', campanha_id: '', loja_id: '', quantidade: 0
   })
 
@@ -60,7 +60,6 @@ export default function Brindes() {
 
   // Dados da Importação
   const [dadosImportacao, setDadosImportacao] = useState<any[]>([])
-  // ✅ CORRIGIDO: guardar o resultado da importação para exibir no modal (relatório de erros)
   const [resultadoImportacao, setResultadoImportacao] = useState<{
     sucessos: number
     erros: { linha: number; motivo: string }[]
@@ -93,15 +92,9 @@ export default function Brindes() {
     ])
     if (resAcoes.data) setAcoes(resAcoes.data)
     if (resCampanhas.data) setCampanhas(resCampanhas.data)
-
-    // ✅ CORRIGIDO: logs + tratamento de erro para diagnosticar lojas
-    if (resLojas.error) {
-      console.error('[loadOpcoes] erro ao carregar lojas:', resLojas.error)
-      toast.error('Erro ao carregar lojas. Verifique permissões (RLS).')
-    } else {
-      console.log('[loadOpcoes] lojas carregadas:', resLojas.data?.length,
-        resLojas.data?.map((l: any) => l.cod_loja))
-      setLojas(resLojas.data || [])
+    if (resLojas.data) {
+      console.log('[loadOpcoes] lojas carregadas:', resLojas.data.length)
+      setLojas(resLojas.data)
     }
   }
 
@@ -167,7 +160,7 @@ export default function Brindes() {
       if (formBrinde.quantidade > 0) {
         const { error: erroEstoque } = await supabase.rpc('ajustar_estoque_loja', {
           p_brinde_id: novoBrinde.id,
-          p_loja_id: formBrinde.loja_id,
+          p_loja_id: Number(formBrinde.loja_id), // Força ser número
           p_quantidade: formBrinde.quantidade,
           p_tipo: 'entrada',
           p_observacao: 'Carga inicial de cadastro'
@@ -194,7 +187,7 @@ export default function Brindes() {
     try {
       const { error } = await supabase.rpc('ajustar_estoque_loja', {
         p_brinde_id: selectedBrinde.brinde_id,
-        p_loja_id: selectedBrinde.loja_id,
+        p_loja_id: Number(selectedBrinde.loja_id),
         p_quantidade: formAjuste.quantidade,
         p_tipo: formAjuste.tipo,
         p_observacao: formAjuste.observacao || 'Ajuste manual'
@@ -242,12 +235,7 @@ export default function Brindes() {
       const wsname = wb.SheetNames[0]
       const ws = wb.Sheets[wsname]
       const data = XLSX.utils.sheet_to_json(ws)
-
-      // ✅ CORRIGIDO: log das colunas lidas — mata o mistério do nome da coluna
-      if (data.length > 0) {
-        console.log('[import] colunas detectadas na planilha:', Object.keys(data[0] as object))
-      }
-
+      
       setResultadoImportacao(null)
       setDadosImportacao(data)
       setModalImportarOpen(true)
@@ -258,8 +246,6 @@ export default function Brindes() {
 
   const confirmarImportacao = async () => {
     setSubmitting(true)
-
-    // ✅ CORRIGIDO: começa limpo e vai acumulando erros por linha
     const erros: { linha: number; motivo: string }[] = []
     let sucessos = 0
 
@@ -278,30 +264,24 @@ export default function Brindes() {
         return !isNaN(date.getTime()) ? date.toISOString().split('T')[0] : null;
       }
 
-      // ✅ CORRIGIDO: indexa as lojas por código normalizado (O(1) por linha)
       const lojasPorCodigo = new Map<string, any>()
       for (const l of lojas) {
         lojasPorCodigo.set(normCodigo(l.cod_loja), l)
       }
-      console.log('[import] lojas carregadas para match:', [...lojasPorCodigo.keys()])
 
       if (lojasPorCodigo.size === 0) {
-        toast.error('Nenhuma loja foi carregada. Recarregue a página e tente novamente.')
+        toast.error('Nenhuma loja foi carregada. Recarregue a página.')
         setSubmitting(false)
         return
       }
 
-      // 1. Loop para processar cada linha
       for (let i = 0; i < dadosImportacao.length; i++) {
         const row: any = dadosImportacao[i]
-        const linhaPlanilha = i + 2 // +2 = cabeçalho + índice 0
+        const linhaPlanilha = i + 2
 
         const codBoni = String(row['Cód. Boni'] || '').trim()
         const descricao = row['Descrição'] || ''
-
-        // ✅ CORRIGIDO: aceita "Loja", "Cód. Loja", "COD LOJA", "cod_loja"
-        const codLojaRaw =
-          row['Loja'] ?? row['Cód. Loja'] ?? row['COD LOJA'] ?? row['cod_loja'] ?? ''
+        const codLojaRaw = row['Loja'] ?? row['Cód. Loja'] ?? row['COD LOJA'] ?? row['cod_loja'] ?? ''
         const codLoja = normCodigo(codLojaRaw)
 
         if (!codBoni || !descricao || !codLoja) {
@@ -309,20 +289,9 @@ export default function Brindes() {
           continue
         }
 
-        // ✅ CORRIGIDO: match normalizado nos dois lados
         const loja = lojasPorCodigo.get(codLoja)
         if (!loja) {
-          console.warn('[import] loja não encontrada:', {
-            linha: linhaPlanilha,
-            valorBruto: codLojaRaw,
-            normalizado: codLoja,
-            colunasDaLinha: Object.keys(row),
-            lojasDisponiveis: [...lojasPorCodigo.keys()],
-          })
-          erros.push({
-            linha: linhaPlanilha,
-            motivo: `Loja "${codLojaRaw}" não encontrada (normalizado: "${codLoja}")`
-          })
+          erros.push({ linha: linhaPlanilha, motivo: `Loja "${codLojaRaw}" não encontrada.` })
           continue
         }
 
@@ -330,7 +299,6 @@ export default function Brindes() {
         const quantidade = Number(row['Saldo Loja']) || 0
         const marca = row['Marca'] || ''
 
-        // Verifica se o brinde já existe no catálogo
         const { data: existente, error: errBusca } = await supabase
           .from('brindes')
           .select('id')
@@ -364,19 +332,16 @@ export default function Brindes() {
           brindeId = novo?.id
         }
 
-        // ✅ CORRIGIDO: RPC com tratamento de erro (antes era ignorado)
+        // ✅ CORRIGIDO: Garantindo que o loja_id seja número para não quebrar no banco
         if (brindeId && quantidade > 0) {
           const { error: rpcErr } = await supabase.rpc('ajustar_estoque_loja', {
             p_brinde_id: brindeId,
-            p_loja_id: loja.id,
+            p_loja_id: Number(loja.id), 
             p_quantidade: quantidade,
             p_tipo: 'entrada',
             p_observacao: 'Importação via planilha'
           })
           if (rpcErr) {
-            console.error('[import] erro RPC ajustar_estoque_loja:', rpcErr, {
-              linha: linhaPlanilha, brindeId, lojaId: loja.id, quantidade
-            })
             erros.push({ linha: linhaPlanilha, motivo: `Erro ao gravar saldo: ${rpcErr.message}` })
             continue
           }
@@ -385,27 +350,15 @@ export default function Brindes() {
         sucessos++
       }
 
-      // 2. Relatório final — ✅ CORRIGIDO: mostra no modal e nos toasts
       setResultadoImportacao({ sucessos, erros })
 
-      if (sucessos > 0) {
-        toast.success(`${sucessos} brinde(s) importado(s) com sucesso!`)
-      }
-      if (erros.length > 0) {
-        toast.error(`${erros.length} linha(s) com erro. Veja o relatório no modal.`)
-      }
-      if (sucessos === 0 && erros.length === 0) {
-        toast.warning('Nenhum dado válido foi encontrado na planilha.')
-      }
-
-      // Só fecha o modal automaticamente se não houve erros
-      if (erros.length === 0) {
-        setModalImportarOpen(false)
-      }
+      if (sucessos > 0) toast.success(`${sucessos} brinde(s) importado(s)!`)
+      if (erros.length > 0) toast.error(`${erros.length} linha(s) com erro.`)
+      
+      if (erros.length === 0) setModalImportarOpen(false)
       loadBrindes()
     } catch (error: any) {
-      console.error(error)
-      toast.error('Erro ao processar importação em lote.')
+      toast.error('Erro inesperado na importação.')
     } finally {
       setSubmitting(false)
     }
@@ -414,13 +367,13 @@ export default function Brindes() {
   // --- FILTROS ---
   const dadosFiltrados = estoques.filter(item => {
     const termoBusca = busca.toLowerCase()
-    const matchBusca =
+    const matchBusca = 
       item.descricao?.toLowerCase().includes(termoBusca) ||
       item.cod_boni?.toLowerCase().includes(termoBusca) ||
       item.marca?.toLowerCase().includes(termoBusca) ||
       item.nome_loja?.toLowerCase().includes(termoBusca) ||
       item.cod_loja?.toLowerCase().includes(termoBusca)
-
+    
     const setorItem = item.setor || item.campanha_setor || 'trade'
     const matchSetor = filtroSetor === 'todos' || setorItem === filtroSetor
 
@@ -451,19 +404,18 @@ export default function Brindes() {
         </div>
       </div>
 
-      {/* 🔥 BARRA DE FERRAMENTAS DO ADMIN */}
       {isAdmin && (
         <div className="flex flex-col sm:flex-row gap-2 items-center bg-white p-2 rounded-lg border shadow-sm">
           <div className="relative flex-1 w-full">
             <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Buscar brinde, marca ou loja..."
-              className="pl-8"
+            <Input 
+              placeholder="Buscar brinde, marca ou loja..." 
+              className="pl-8" 
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
             />
           </div>
-
+          
           <Select value={filtroSetor} onValueChange={setFiltroSetor}>
             <SelectTrigger className="w-full sm:w-[140px]">
               <SelectValue placeholder="Setor" />
@@ -482,12 +434,12 @@ export default function Brindes() {
             <Button variant="outline" onClick={() => fileInputRef.current?.click()} className="flex-1 sm:flex-none">
               <Upload className="h-4 w-4 mr-2" /> Importar
             </Button>
-            <input
-              type="file"
-              accept=".xlsx, .xls, .csv"
-              ref={fileInputRef}
-              style={{ display: 'none' }}
-              onChange={handleFileChange}
+            <input 
+              type="file" 
+              accept=".xlsx, .xls, .csv" 
+              ref={fileInputRef} 
+              style={{ display: 'none' }} 
+              onChange={handleFileChange} 
             />
             <Button onClick={() => setModalNovoOpen(true)} className="flex-1 sm:flex-none bg-pink-600 hover:bg-pink-700">
               <Plus className="mr-2 h-4 w-4" /> Novo Brinde
@@ -496,14 +448,13 @@ export default function Brindes() {
         </div>
       )}
 
-      {/* Para Gerente, apenas a busca */}
       {!isAdmin && (
         <div className="flex gap-2 items-center w-full sm:w-72">
           <div className="relative w-full">
             <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Buscar brinde..."
-              className="pl-8"
+            <Input 
+              placeholder="Buscar brinde..." 
+              className="pl-8" 
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
             />
@@ -568,7 +519,7 @@ export default function Brindes() {
                       <TableCell className="text-xs text-muted-foreground">
                         <div className="flex items-center gap-1">
                           <CalendarDays className="h-3 w-3" />
-                          {item.acao_inicio ? `${formatarData(item.acao_inicio)} a ${formatarData(item.acao_fim)}` :
+                          {item.acao_inicio ? `${formatarData(item.acao_inicio)} a ${formatarData(item.acao_fim)}` : 
                            item.campanha_inicio ? `${formatarData(item.campanha_inicio)} a ${formatarData(item.campanha_fim)}` : '-'}
                         </div>
                       </TableCell>
@@ -585,8 +536,8 @@ export default function Brindes() {
                       </TableCell>
                       <TableCell className="text-right">
                         {isAdmin ? (
-                          <Button
-                            variant="secondary"
+                          <Button 
+                            variant="secondary" 
                             size="sm"
                             onClick={() => {
                               setSelectedBrinde(item)
@@ -597,8 +548,8 @@ export default function Brindes() {
                             <Settings2 className="h-4 w-4 mr-1" /> Gerenciar
                           </Button>
                         ) : (
-                          <Button
-                            variant="outline"
+                          <Button 
+                            variant="outline" 
                             size="sm"
                             onClick={() => {
                               setSelectedBrinde(item)
@@ -691,17 +642,17 @@ export default function Brindes() {
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>Quantidade</Label>
-                <Input
-                  type="number"
-                  min="1"
-                  value={formAjuste.quantidade}
-                  onChange={(e) => setFormAjuste({...formAjuste, quantidade: Number(e.target.value)})}
+                <Input 
+                  type="number" 
+                  min="1" 
+                  value={formAjuste.quantidade} 
+                  onChange={(e) => setFormAjuste({...formAjuste, quantidade: Number(e.target.value)})} 
                 />
               </div>
               <div className="space-y-2">
                 <Label>Motivo (Opcional)</Label>
-                <Input
-                  placeholder="Ex: Reposição, Avaria..."
+                <Input 
+                  placeholder="Ex: Reposição, Avaria..." 
                   value={formAjuste.observacao}
                   onChange={(e) => setFormAjuste({...formAjuste, observacao: e.target.value})}
                 />
@@ -737,13 +688,13 @@ export default function Brindes() {
               <Label>Descrição *</Label>
               <Input value={formBrinde.descricao} onChange={e => setFormBrinde({...formBrinde, descricao: e.target.value})} />
             </div>
-
+            
             <div className="space-y-2">
               <Label>Loja de Destino *</Label>
               <Select value={formBrinde.loja_id} onValueChange={v => setFormBrinde({...formBrinde, loja_id: v})}>
                 <SelectTrigger><SelectValue placeholder="Selecione a loja..." /></SelectTrigger>
                 <SelectContent>
-                  {lojas.map(l => <SelectItem key={l.id} value={l.id}>{l.cod_loja} - {l.nome_loja}</SelectItem>)}
+                  {lojas.map(l => <SelectItem key={l.id} value={String(l.id)}>{l.cod_loja} - {l.nome_loja}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -758,7 +709,7 @@ export default function Brindes() {
                 <SelectTrigger><SelectValue placeholder="Nenhuma" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Nenhuma</SelectItem>
-                  {acoes.map(a => <SelectItem key={a.id} value={a.id}>{a.nome}</SelectItem>)}
+                  {acoes.map(a => <SelectItem key={a.id} value={String(a.id)}>{a.nome}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -768,7 +719,7 @@ export default function Brindes() {
                 <SelectTrigger><SelectValue placeholder="Nenhuma" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Nenhuma</SelectItem>
-                  {campanhas.map(c => <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>)}
+                  {campanhas.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.nome}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -792,14 +743,14 @@ export default function Brindes() {
         <DialogContent className="max-w-4xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <FileSpreadsheet className="h-5 w-5 text-green-600" />
+              <FileSpreadsheet className="h-5 w-5 text-green-600" /> 
               Pré-visualização da Importação
             </DialogTitle>
             <DialogDescription>
               Confira os dados lidos da planilha antes de salvar no sistema.
             </DialogDescription>
           </DialogHeader>
-
+          
           <div className="max-h-[60vh] overflow-auto border rounded-md">
             <Table>
               <TableHeader>
@@ -817,7 +768,6 @@ export default function Brindes() {
                     <TableCell>{row['Cód. Boni']}</TableCell>
                     <TableCell>{row['Descrição']}</TableCell>
                     <TableCell>{row['Marca']}</TableCell>
-                    {/* ✅ CORRIGIDO: mesma lógica de fallback do processamento */}
                     <TableCell>{row['Loja'] ?? row['Cód. Loja'] ?? row['COD LOJA'] ?? row['cod_loja']}</TableCell>
                     <TableCell>{row['Saldo Loja']}</TableCell>
                   </TableRow>
@@ -826,7 +776,6 @@ export default function Brindes() {
             </Table>
           </div>
 
-          {/* ✅ CORRIGIDO: relatório de resultado da importação */}
           {resultadoImportacao && (
             <div className="rounded-md border p-3 text-sm space-y-2 max-h-48 overflow-auto">
               <p className="font-medium">
