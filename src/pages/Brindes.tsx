@@ -236,22 +236,42 @@ export default function Brindes() {
   const confirmarImportacao = async () => {
     setSubmitting(true)
     try {
+      // Função auxiliar para formatar datas do Excel (número serial ou texto)
+      const formatarDataExcel = (val: any) => {
+        if (!val) return null;
+        // Se for número (data serial do Excel)
+        if (typeof val === 'number') {
+          const date = new Date(Math.round((val - 25569) * 86400 * 1000));
+          return date.toISOString().split('T')[0];
+        }
+        // Se for string no formato brasileiro DD/MM/YYYY
+        if (typeof val === 'string' && val.includes('/')) {
+          const [dia, mes, ano] = val.split('/');
+          return `${ano}-${mes.padStart(2, '0')}-${dia.padStart(2, '0')}`;
+        }
+        // Se for string no formato ISO (YYYY-MM-DD)
+        const date = new Date(val);
+        return !isNaN(date.getTime()) ? date.toISOString().split('T')[0] : null;
+      }
+
       // 1. Filtra os dados válidos da planilha
       const brindesValidos = dadosImportacao.map((row: any) => {
+        // Procura a loja pelo código (ex: L35) ou pelo nome exato
         const loja = lojas.find(l => l.cod_loja === String(row['Cód. Loja']) || l.nome_loja === row['Loja'])
+        
         return {
           cod_boni: String(row['Cód. Boni'] || ''),
           marca: row['Marca'] || '',
           descricao: row['Descrição'] || '',
-          validade: row['Validade'] ? new Date(row['Validade']).toISOString() : null,
+          validade: formatarDataExcel(row['Validade']),
           unidade: 'UN',
           loja_id: loja?.id,
           quantidade: Number(row['Saldo Loja']) || 0
         }
-      }).filter(b => b.cod_boni && b.descricao && b.loja_id) // Só pega quem tem os dados mínimos
+      }).filter(b => b.cod_boni && b.descricao && b.loja_id)
 
       if (brindesValidos.length === 0) {
-        toast.error('Nenhum dado válido encontrado. Verifique as colunas.')
+        toast.error('Nenhum dado válido encontrado. Verifique as colunas e os códigos das lojas.')
         setSubmitting(false)
         return
       }
@@ -259,7 +279,7 @@ export default function Brindes() {
       // 2. Loop para inserir/atualizar cada brinde
       let sucessos = 0
       for (const item of brindesValidos) {
-        // Verifica se o brinde já existe (pelo cod_boni)
+        // Verifica se o brinde já existe no catálogo (pelo cod_boni)
         const { data: existente } = await supabase.from('brindes').select('id').eq('cod_boni', item.cod_boni).maybeSingle()
         
         let brindeId = existente?.id
@@ -267,12 +287,18 @@ export default function Brindes() {
         if (existente) {
           // Se existe, atualiza a marca/desc/validade
           await supabase.from('brindes').update({
-            marca: item.marca, descricao: item.descricao, validade: item.validade
+            marca: item.marca, 
+            descricao: item.descricao, 
+            validade: item.validade
           }).eq('id', brindeId)
         } else {
           // Se não existe, cria
           const { data: novo } = await supabase.from('brindes').insert([{
-            cod_boni: item.cod_boni, marca: item.marca, descricao: item.descricao, validade: item.validade, unidade: 'UN'
+            cod_boni: item.cod_boni, 
+            marca: item.marca, 
+            descricao: item.descricao, 
+            validade: item.validade, 
+            unidade: 'UN'
           }]).select().single()
           brindeId = novo?.id
         }
@@ -341,7 +367,7 @@ export default function Brindes() {
         </div>
       </div>
 
-      {/* 🔥 BARRA DE FERRAMENTAS DO ADMIN (Agora com espaço garantido) */}
+      {/* 🔥 BARRA DE FERRAMENTAS DO ADMIN */}
       {isAdmin && (
         <div className="flex flex-col sm:flex-row gap-2 items-center bg-white p-2 rounded-lg border shadow-sm">
           <div className="relative flex-1 w-full">
