@@ -284,7 +284,7 @@ export default function Brindes() {
     }
   }
 
-  // --- ADMIN: VINCULAR MANUALMENTE ---
+  // --- ADMIN: VINCULAR MANUALMENTE (CORRIGIDO) ---
   const handleSalvarVinculos = async () => {
     if (!vincIdSelecionado) {
       toast.error('Selecione uma Ação ou Campanha.');
@@ -297,23 +297,38 @@ export default function Brindes() {
 
     setSubmitting(true);
     try {
-      // Pega os IDs únicos dos brindes (ignora duplicatas da mesma loja)
+      // Pega os IDs únicos dos brindes (evita update duplicado)
       const brindesIdsParaAtualizar = Array.from(new Set(
         brindesSelecionadosParaVincular
           .map(id => estoques.find(e => e.estoque_id === id)?.brinde_id)
           .filter(Boolean)
-      ));
+      )) as string[];
+
+      console.log("ID do vínculo selecionado:", vincIdSelecionado);
+      console.log("IDs dos brindes a atualizar:", brindesIdsParaAtualizar);
+
+      if (brindesIdsParaAtualizar.length === 0) {
+        throw new Error("Nenhum brinde válido selecionado para atualizar.");
+      }
 
       const updateData = vincTipo === 'acao'
         ? { acao_id: vincIdSelecionado, campanha_id: null }
         : { campanha_id: vincIdSelecionado, acao_id: null };
 
-      const { error } = await supabase
-        .from('brindes')
-        .update(updateData)
-        .in('id', brindesIdsParaAtualizar);
+      // Faz o update um por um para evitar falhas silenciosas no Supabase
+      for (const brindeId of brindesIdsParaAtualizar) {
+        const { data, error } = await supabase
+          .from('brindes')
+          .update(updateData)
+          .eq('id', brindeId)
+          .select();
 
-      if (error) throw error;
+        if (error) {
+          console.error(`Erro ao atualizar brinde ${brindeId}:`, error);
+          throw error;
+        }
+        console.log(`Brinde ${brindeId} atualizado com sucesso:`, data);
+      }
 
       toast.success('Vínculo aplicado com sucesso!');
 
@@ -322,10 +337,11 @@ export default function Brindes() {
       setBrindesSelecionadosParaVincular([]);
       setVincIdSelecionado('');
 
-      // Força a atualização da tabela logo após fechar o modal
+      // Força a atualização da tabela
       await loadBrindes(false);
     } catch (error: any) {
-      toast.error('Erro ao vincular brindes: ' + error.message);
+      console.error("Erro geral na vinculação:", error);
+      toast.error('Erro ao vincular brindes: ' + (error.message || 'Erro desconhecido'));
     } finally {
       setSubmitting(false);
     }
