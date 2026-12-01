@@ -331,19 +331,54 @@ export default function Brindes() {
           }
           brindeId = novo?.id
         }
-
-        // ✅ CORRIGIDO: Garantindo que o loja_id seja número para não quebrar no banco
         if (brindeId && quantidade > 0) {
-          const { error: rpcErr } = await supabase.rpc('ajustar_estoque_loja', {
-            p_brinde_id: brindeId,
-            p_loja_id: Number(loja.id), 
-            p_quantidade: quantidade,
-            p_tipo: 'entrada',
-            p_observacao: 'Importação via planilha'
-          })
-          if (rpcErr) {
-            erros.push({ linha: linhaPlanilha, motivo: `Erro ao gravar saldo: ${rpcErr.message}` })
-            continue
+          // 1. Atualiza ou insere o saldo na loja
+          const { data: estoqueAtual, error: errEstoque } = await supabase
+            .from('brindes_estoque_lojas')
+            .select('id, quantidade')
+            .eq('brinde_id', brindeId)
+            .eq('loja_id', loja.id)
+            .maybeSingle();
+
+          if (errEstoque) {
+            erros.push({ linha: linhaPlanilha, motivo: `Erro ao checar estoque: ${errEstoque.message}` });
+            continue;
+          }
+
+          if (estoqueAtual) {
+            const { error: errUpdate } = await supabase
+              .from('brindes_estoque_lojas')
+              .update({ quantidade: estoqueAtual.quantidade + quantidade })
+              .eq('id', estoqueAtual.id);
+            if (errUpdate) {
+              erros.push({ linha: linhaPlanilha, motivo: `Erro ao atualizar saldo: ${errUpdate.message}` });
+              continue;
+            }
+          } else {
+            const { error: errInsert } = await supabase
+              .from('brindes_estoque_lojas')
+              .insert({ brinde_id: brindeId, loja_id: loja.id, quantidade: quantidade });
+            if (errInsert) {
+              erros.push({ linha: linhaPlanilha, motivo: `Erro ao inserir saldo: ${errInsert.message}` });
+              continue;
+            }
+          }
+
+          // 2. Registra no histórico de movimentações
+          // OBS: Se o campo 'loja_destino_id' for UUID, use a linha comentada.
+          const { error: errMov } = await supabase
+            .from('brindes_movimentacoes')
+            .insert({
+              brinde_id: brindeId,
+              tipo: 'entrada_central',
+              quantidade: quantidade,
+              loja_destino_id: loja.id, // 👈 Se der erro de UUID, tente usar String(loja.id)
+              observacao: 'Importação via planilha'
+            });
+            
+          if (errMov) {
+            console.error('Erro ao registrar movimentação:', errMov);
+            // Não paramos o fluxo aqui, pois o saldo já foi atualizado com sucesso.
           }
         }
 
