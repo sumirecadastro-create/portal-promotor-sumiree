@@ -200,7 +200,6 @@ export default function Brindes() {
       'Descrição': item.descricao,
       'Marca': item.marca,
       'Cód. Loja': item.cod_loja,
-      'Loja': item.nome_loja,
       'Ação/Campanha': item.acao_nome || item.campanha_nome || 'Avulso',
       'Setor': item.setor || item.campanha_setor || 'Trade',
       'Validade': item.validade ? new Date(item.validade).toLocaleDateString('pt-BR') : '',
@@ -236,79 +235,70 @@ export default function Brindes() {
   const confirmarImportacao = async () => {
     setSubmitting(true)
     try {
-      // Função auxiliar para formatar datas do Excel (número serial ou texto)
       const formatarDataExcel = (val: any) => {
         if (!val) return null;
-        // Se for número (data serial do Excel)
         if (typeof val === 'number') {
           const date = new Date(Math.round((val - 25569) * 86400 * 1000));
           return date.toISOString().split('T')[0];
         }
-        // Se for string no formato brasileiro DD/MM/YYYY
         if (typeof val === 'string' && val.includes('/')) {
           const [dia, mes, ano] = val.split('/');
           return `${ano}-${mes.padStart(2, '0')}-${dia.padStart(2, '0')}`;
         }
-        // Se for string no formato ISO (YYYY-MM-DD)
         const date = new Date(val);
         return !isNaN(date.getTime()) ? date.toISOString().split('T')[0] : null;
       }
 
-      // 1. Filtra os dados válidos da planilha
-      const brindesValidos = dadosImportacao.map((row: any) => {
-        // Procura a loja pelo código (ex: L35) ou pelo nome exato
-        const loja = lojas.find(l => l.cod_loja === String(row['Cód. Loja']) || l.nome_loja === row['Loja'])
-        
-        return {
-          cod_boni: String(row['Cód. Boni'] || ''),
-          marca: row['Marca'] || '',
-          descricao: row['Descrição'] || '',
-          validade: formatarDataExcel(row['Validade']),
-          unidade: 'UN',
-          loja_id: loja?.id,
-          quantidade: Number(row['Saldo Loja']) || 0
-        }
-      }).filter(b => b.cod_boni && b.descricao && b.loja_id)
-
-      if (brindesValidos.length === 0) {
-        toast.error('Nenhum dado válido encontrado. Verifique as colunas e os códigos das lojas.')
-        setSubmitting(false)
-        return
-      }
-
-      // 2. Loop para inserir/atualizar cada brinde
       let sucessos = 0
-      for (const item of brindesValidos) {
-        // Verifica se o brinde já existe no catálogo (pelo cod_boni)
-        const { data: existente } = await supabase.from('brindes').select('id').eq('cod_boni', item.cod_boni).maybeSingle()
-        
+      let errosLoja = 0
+
+      // 1. Loop para processar cada linha
+      for (const row of dadosImportacao) {
+        const codBoni = String(row['Cód. Boni'] || '').trim()
+        const descricao = row['Descrição'] || ''
+        const codLoja = String(row['Cód. Loja'] || '').trim().toUpperCase() // Pega só o código, deixa maiúsculo e tira espaços
+
+        if (!codBoni || !descricao || !codLoja) continue // Pula linhas vazias ou incompletas
+
+        // Procura a loja APENAS pelo código (ignorando a coluna de texto "Loja")
+        const loja = lojas.find(l => String(l.cod_loja).trim().toUpperCase() === codLoja)
+
+        if (!loja) {
+          errosLoja++
+          console.warn(`Loja não encontrada para o código: ${codLoja}`)
+          continue // Pula para a próxima linha se não achar a loja
+        }
+
+        const validadeFormatada = formatarDataExcel(row['Validade'])
+        const quantidade = Number(row['Saldo Loja']) || 0
+        const marca = row['Marca'] || ''
+
+        // Verifica se o brinde já existe no catálogo
+        const { data: existente } = await supabase.from('brindes').select('id').eq('cod_boni', codBoni).maybeSingle()
         let brindeId = existente?.id
 
         if (existente) {
-          // Se existe, atualiza a marca/desc/validade
           await supabase.from('brindes').update({
-            marca: item.marca, 
-            descricao: item.descricao, 
-            validade: item.validade
+            marca, descricao, validade: validadeFormatada
           }).eq('id', brindeId)
         } else {
-          // Se não existe, cria
-          const { data: novo } = await supabase.from('brindes').insert([{
-            cod_boni: item.cod_boni, 
-            marca: item.marca, 
-            descricao: item.descricao, 
-            validade: item.validade, 
-            unidade: 'UN'
+          const { data: novo, error: erroCriacao } = await supabase.from('brindes').insert([{
+            cod_boni: codBoni, marca, descricao, validade: validadeFormatada, unidade: 'UN'
           }]).select().single()
+          
+          if (erroCriacao) {
+            console.error('Erro ao criar brinde:', erroCriacao)
+            continue;
+          }
           brindeId = novo?.id
         }
 
-        // 3. Atualiza o estoque da loja
-        if (brindeId && item.quantidade > 0) {
+        // Atualiza o estoque da loja
+        if (brindeId && quantidade > 0) {
           await supabase.rpc('ajustar_estoque_loja', {
             p_brinde_id: brindeId,
-            p_loja_id: item.loja_id,
-            p_quantidade: item.quantidade,
+            p_loja_id: loja.id,
+            p_quantidade: quantidade,
             p_tipo: 'entrada',
             p_observacao: 'Importação via planilha'
           })
@@ -316,7 +306,19 @@ export default function Brindes() {
         sucessos++
       }
 
-      toast.success(`${sucessos} brindes importados/atualizados com sucesso!`)
+      // 2. Avisa o usuário do resultado
+      if (sucessos > 0) {
+        toast.success(`${sucessos} brindes importados com sucesso!`)
+      }
+      
+      if (errosLoja > 0) {
+        toast.error(`${errosLoja} linhas falharam porque o Cód. Loja não foi encontrado.`)
+      }
+
+      if (sucessos === 0 && errosLoja === 0) {
+        toast.warning('Nenhum dado válido foi encontrado na planilha.')
+      }
+
       setModalImportarOpen(false)
       loadBrindes()
     } catch (error: any) {
