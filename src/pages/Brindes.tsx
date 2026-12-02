@@ -25,7 +25,8 @@ import {
 import { toast } from 'sonner'
 import {
   Plus, CalendarDays, Search, Settings2, Download, Upload,
-  FileSpreadsheet, Link as LinkIcon, Check, ChevronsUpDown
+  FileSpreadsheet, Link as LinkIcon, Check, ChevronsUpDown,
+  ChevronDown, ChevronUp
 } from 'lucide-react'
 import * as XLSX from 'xlsx'
 
@@ -94,6 +95,10 @@ export default function Brindes() {
   const [loading, setLoading] = useState(true)
   const [filtroSetor, setFiltroSetor] = useState('todos')
   const [busca, setBusca] = useState('')
+
+  // Estados de Ordenação
+  const [sortColumn, setSortColumn] = useState<string>('cod_loja')
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc')
 
   // Modais
   const [modalBaixaOpen, setModalBaixaOpen] = useState(false)
@@ -284,7 +289,7 @@ export default function Brindes() {
     }
   }
 
-  // --- ADMIN: VINCULAR MANUALMENTE (CORRIGIDO) ---
+  // --- ADMIN: VINCULAR MANUALMENTE ---
   const handleSalvarVinculos = async () => {
     if (!vincIdSelecionado) {
       toast.error('Selecione uma Ação ou Campanha.');
@@ -297,15 +302,11 @@ export default function Brindes() {
 
     setSubmitting(true);
     try {
-      // Pega os IDs únicos dos brindes (evita update duplicado)
       const brindesIdsParaAtualizar = Array.from(new Set(
         brindesSelecionadosParaVincular
           .map(id => estoques.find(e => e.estoque_id === id)?.brinde_id)
           .filter(Boolean)
       )) as string[];
-
-      console.log("ID do vínculo selecionado:", vincIdSelecionado);
-      console.log("IDs dos brindes a atualizar:", brindesIdsParaAtualizar);
 
       if (brindesIdsParaAtualizar.length === 0) {
         throw new Error("Nenhum brinde válido selecionado para atualizar.");
@@ -315,29 +316,19 @@ export default function Brindes() {
         ? { acao_id: vincIdSelecionado, campanha_id: null }
         : { campanha_id: vincIdSelecionado, acao_id: null };
 
-      // Faz o update um por um para evitar falhas silenciosas no Supabase
       for (const brindeId of brindesIdsParaAtualizar) {
-        const { data, error } = await supabase
+        const { error } = await supabase
           .from('brindes')
           .update(updateData)
-          .eq('id', brindeId)
-          .select();
+          .eq('id', brindeId);
 
-        if (error) {
-          console.error(`Erro ao atualizar brinde ${brindeId}:`, error);
-          throw error;
-        }
-        console.log(`Brinde ${brindeId} atualizado com sucesso:`, data);
+        if (error) throw error;
       }
 
       toast.success('Vínculo aplicado com sucesso!');
-
-      // Limpa e fecha o modal
       setModalVincularOpen(false);
       setBrindesSelecionadosParaVincular([]);
       setVincIdSelecionado('');
-
-      // Força a atualização da tabela
       await loadBrindes(false);
     } catch (error: any) {
       console.error("Erro geral na vinculação:", error);
@@ -355,27 +346,59 @@ export default function Brindes() {
     );
   }
 
-  // --- IMPORTAR E EXPORTAR ESTOQUE ---
+  // --- LÓGICA DE ORDENAÇÃO ---
+  const handleSort = (column: string) => {
+    if (sortColumn === column) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc')
+    } else {
+      setSortColumn(column)
+      setSortDirection('asc')
+    }
+  }
+
+  const renderSortIcon = (column: string) => {
+    if (sortColumn !== column) return <ChevronsUpDown className="ml-2 h-4 w-4 opacity-50" />
+    return sortDirection === 'asc' ? <ChevronUp className="ml-2 h-4 w-4" /> : <ChevronDown className="ml-2 h-4 w-4" />
+  }
+
+  // --- EXPORTAR DADOS (AUDITORIA) ---
   const handleExportar = () => {
+    if (dadosFiltrados.length === 0) {
+      toast.error('Não há dados para exportar com os filtros atuais.')
+      return
+    }
+
     const dadosExportar = dadosFiltrados.map(item => ({
       'Cód. Boni': item.cod_boni,
       'Descrição': item.descricao,
       'Marca': item.marca,
-      'Cód. Loja': item.cod_loja,
+      'Loja': `${item.cod_loja} - ${item.nome_loja}`,
       'Ação/Campanha': item.acao_nome || item.campanha_nome || 'Avulso',
       'Setor': item.setor || item.campanha_setor || 'Trade',
-      'Validade': item.validade ? new Date(item.validade).toLocaleDateString('pt-BR') : '',
-      'Saldo Loja': item.saldo_loja
+      'Início': item.acao_inicio ? new Date(`${item.acao_inicio}T00:00:00`).toLocaleDateString('pt-BR') : 
+                item.campanha_inicio ? new Date(`${item.campanha_inicio}T00:00:00`).toLocaleDateString('pt-BR') : '',
+      'Fim': item.acao_fim ? new Date(`${item.acao_fim}T00:00:00`).toLocaleDateString('pt-BR') : 
+             item.campanha_fim ? new Date(`${item.campanha_fim}T00:00:00`).toLocaleDateString('pt-BR') : '',
+      'Validade': item.validade ? new Date(`${item.validade}T00:00:00`).toLocaleDateString('pt-BR') : '',
+      'Saldo Atual na Loja': item.saldo_loja,
+      'Status': isProximoVencimento(item.validade) ? 'Vencendo' : 'OK'
     }))
 
     const ws = XLSX.utils.json_to_sheet(dadosExportar)
+    
+    const wscols = [
+      { wch: 15 }, { wch: 30 }, { wch: 15 }, { wch: 25 }, 
+      { wch: 30 }, { wch: 10 }, { wch: 12 }, { wch: 12 }, 
+      { wch: 12 }, { wch: 15 }, { wch: 10 }
+    ]
+    ws['!cols'] = wscols
+
     const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, ws, "Brindes")
-    XLSX.writeFile(wb, `brindes_${new Date().toISOString().split('T')[0]}.xlsx`)
-    toast.success('Planilha exportada com sucesso!')
+    XLSX.utils.book_append_sheet(wb, ws, "Auditoria_Brindes")
+    XLSX.writeFile(wb, `auditoria_brindes_${new Date().toISOString().split('T')[0]}.xlsx`)
+    toast.success('Relatório exportado com sucesso!')
   }
 
-  // --- DOWNLOAD MODELO DE VÍNCULOS ---
   const handleBaixarModeloVinculos = () => {
     const dadosModelo = [
       { 'Cód. Boni': 'TESTE-002', 'Cód. Loja': 'L35', 'Nome da Ação': 'BAUNY', 'Nome da Campanha': '' },
@@ -675,7 +698,6 @@ export default function Brindes() {
         setModalImportarVinculosOpen(false);
       }
 
-      // Atualiza a lista sem recarregar a página
       await loadBrindes(false);
     } catch (error: any) {
       toast.error('Erro inesperado na importação de vínculos.')
@@ -684,21 +706,38 @@ export default function Brindes() {
     }
   }
 
-  // --- FILTROS ---
-  const dadosFiltrados = estoques.filter(item => {
-    const termoBusca = busca.toLowerCase()
-    const matchBusca =
-      item.descricao?.toLowerCase().includes(termoBusca) ||
-      item.cod_boni?.toLowerCase().includes(termoBusca) ||
-      item.marca?.toLowerCase().includes(termoBusca) ||
-      item.nome_loja?.toLowerCase().includes(termoBusca) ||
-      item.cod_loja?.toLowerCase().includes(termoBusca)
+  // --- FILTROS E ORDENAÇÃO ---
+  const dadosFiltrados = estoques
+    .filter(item => {
+      const termoBusca = busca.toLowerCase()
+      const matchBusca =
+        item.descricao?.toLowerCase().includes(termoBusca) ||
+        item.cod_boni?.toLowerCase().includes(termoBusca) ||
+        item.marca?.toLowerCase().includes(termoBusca) ||
+        item.nome_loja?.toLowerCase().includes(termoBusca) ||
+        item.cod_loja?.toLowerCase().includes(termoBusca)
 
-    const setorItem = item.setor || item.campanha_setor || 'trade'
-    const matchSetor = filtroSetor === 'todos' || setorItem === filtroSetor
+      const setorItem = item.setor || item.campanha_setor || 'trade'
+      const matchSetor = filtroSetor === 'todos' || setorItem === filtroSetor
 
-    return matchBusca && matchSetor
-  })
+      return matchBusca && matchSetor
+    })
+    .sort((a, b) => {
+      let valA = a[sortColumn]
+      let valB = b[sortColumn]
+
+      if (sortColumn === 'saldo_loja') {
+        valA = Number(valA) || 0
+        valB = Number(valB) || 0
+      } else {
+        valA = String(valA || '').toUpperCase()
+        valB = String(valB || '').toUpperCase()
+      }
+
+      if (valA < valB) return sortDirection === 'asc' ? -1 : 1
+      if (valA > valB) return sortDirection === 'asc' ? 1 : -1
+      return 0
+    })
 
   const isProximoVencimento = (validade: string) => {
     if (!validade) return false
@@ -822,15 +861,23 @@ export default function Brindes() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Cód. Boni</TableHead>
-                    <TableHead>Descrição</TableHead>
+                    <TableHead className="cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('cod_boni')}>
+                      <div className="flex items-center">Cód. Boni {renderSortIcon('cod_boni')}</div>
+                    </TableHead>
+                    <TableHead className="cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('descricao')}>
+                      <div className="flex items-center">Descrição {renderSortIcon('descricao')}</div>
+                    </TableHead>
                     <TableHead>Marca</TableHead>
-                    <TableHead>Loja</TableHead>
+                    <TableHead className="cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('cod_loja')}>
+                      <div className="flex items-center">Loja {renderSortIcon('cod_loja')}</div>
+                    </TableHead>
                     <TableHead>Ação / Campanha</TableHead>
                     <TableHead>Setor</TableHead>
                     <TableHead>Período</TableHead>
                     <TableHead>Validade</TableHead>
-                    <TableHead className="text-center">Saldo Loja</TableHead>
+                    <TableHead className="text-center cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('saldo_loja')}>
+                      <div className="flex items-center justify-center">Saldo Loja {renderSortIcon('saldo_loja')}</div>
+                    </TableHead>
                     <TableHead className="text-right">Ações</TableHead>
                   </TableRow>
                 </TableHeader>
