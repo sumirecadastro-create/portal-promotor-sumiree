@@ -361,42 +361,83 @@ export default function Brindes() {
     return sortDirection === 'asc' ? <ChevronUp className="ml-2 h-4 w-4" /> : <ChevronDown className="ml-2 h-4 w-4" />
   }
 
-  // --- EXPORTAR DADOS (AUDITORIA) ---
-  const handleExportar = () => {
+  // --- EXPORTAR DADOS (AUDITORIA COM ENTRADAS E SAÍDAS) ---
+  const handleExportar = async () => {
     if (dadosFiltrados.length === 0) {
       toast.error('Não há dados para exportar com os filtros atuais.')
       return
     }
 
-    const dadosExportar = dadosFiltrados.map(item => ({
-      'Cód. Boni': item.cod_boni,
-      'Descrição': item.descricao,
-      'Marca': item.marca,
-      'Loja': `${item.cod_loja} - ${item.nome_loja}`,
-      'Ação/Campanha': item.acao_nome || item.campanha_nome || 'Avulso',
-      'Setor': item.setor || item.campanha_setor || 'Trade',
-      'Início': item.acao_inicio ? new Date(`${item.acao_inicio}T00:00:00`).toLocaleDateString('pt-BR') : 
-                item.campanha_inicio ? new Date(`${item.campanha_inicio}T00:00:00`).toLocaleDateString('pt-BR') : '',
-      'Fim': item.acao_fim ? new Date(`${item.acao_fim}T00:00:00`).toLocaleDateString('pt-BR') : 
-             item.campanha_fim ? new Date(`${item.campanha_fim}T00:00:00`).toLocaleDateString('pt-BR') : '',
-      'Validade': item.validade ? new Date(`${item.validade}T00:00:00`).toLocaleDateString('pt-BR') : '',
-      'Saldo Atual na Loja': item.saldo_loja,
-      'Status': isProximoVencimento(item.validade) ? 'Vencendo' : 'OK'
-    }))
+    setSubmitting(true)
+    try {
+      const brindeIds = [...new Set(dadosFiltrados.map(item => item.brinde_id))]
+      const lojaIds = [...new Set(dadosFiltrados.map(item => item.loja_id))]
 
-    const ws = XLSX.utils.json_to_sheet(dadosExportar)
-    
-    const wscols = [
-      { wch: 15 }, { wch: 30 }, { wch: 15 }, { wch: 25 }, 
-      { wch: 30 }, { wch: 10 }, { wch: 12 }, { wch: 12 }, 
-      { wch: 12 }, { wch: 15 }, { wch: 10 }
-    ]
-    ws['!cols'] = wscols
+      const { data: movimentacoes, error } = await supabase
+        .from('brindes_movimentacoes')
+        .select('brinde_id, loja_destino_id, tipo, quantidade')
+        .in('brinde_id', brindeIds)
+        .in('loja_destino_id', lojaIds)
 
-    const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, ws, "Auditoria_Brindes")
-    XLSX.writeFile(wb, `auditoria_brindes_${new Date().toISOString().split('T')[0]}.xlsx`)
-    toast.success('Relatório exportado com sucesso!')
+      if (error) throw error
+
+      const totaisPorBrindeLoja: Record<string, { entradas: number, saidas: number }> = {}
+
+      movimentacoes?.forEach(mov => {
+        const chave = `${mov.brinde_id}_${mov.loja_destino_id}`
+        if (!totaisPorBrindeLoja[chave]) {
+          totaisPorBrindeLoja[chave] = { entradas: 0, saidas: 0 }
+        }
+        
+        if (mov.tipo === 'baixa' || mov.tipo === 'saida') {
+          totaisPorBrindeLoja[chave].saidas += mov.quantidade
+        } else {
+          totaisPorBrindeLoja[chave].entradas += mov.quantidade
+        }
+      })
+
+      const dadosExportar = dadosFiltrados.map(item => {
+        const chave = `${item.brinde_id}_${item.loja_id}`
+        const mov = totaisPorBrindeLoja[chave] || { entradas: 0, saidas: 0 }
+
+        return {
+          'Cód. Boni': item.cod_boni,
+          'Descrição': item.descricao,
+          'Marca': item.marca,
+          'Loja': `${item.cod_loja} - ${item.nome_loja}`,
+          'Ação/Campanha': item.acao_nome || item.campanha_nome || 'Avulso',
+          'Setor': item.setor || item.campanha_setor || 'Trade',
+          'Início': item.acao_inicio ? new Date(`${item.acao_inicio}T00:00:00`).toLocaleDateString('pt-BR') : 
+                    item.campanha_inicio ? new Date(`${item.campanha_inicio}T00:00:00`).toLocaleDateString('pt-BR') : '',
+          'Fim': item.acao_fim ? new Date(`${item.acao_fim}T00:00:00`).toLocaleDateString('pt-BR') : 
+                 item.campanha_fim ? new Date(`${item.campanha_fim}T00:00:00`).toLocaleDateString('pt-BR') : '',
+          'Validade': item.validade ? new Date(`${item.validade}T00:00:00`).toLocaleDateString('pt-BR') : '',
+          'Total Entradas': mov.entradas,
+          'Total Saídas': mov.saidas,
+          'Saldo Atual na Loja': item.saldo_loja,
+          'Status': isProximoVencimento(item.validade) ? 'Vencendo' : 'OK'
+        }
+      })
+
+      const ws = XLSX.utils.json_to_sheet(dadosExportar)
+      
+      const wscols = [
+        { wch: 15 }, { wch: 30 }, { wch: 15 }, { wch: 25 }, 
+        { wch: 30 }, { wch: 10 }, { wch: 12 }, { wch: 12 }, 
+        { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 15 }, { wch: 10 }
+      ]
+      ws['!cols'] = wscols
+
+      const wb = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(wb, ws, "Auditoria_Brindes")
+      XLSX.writeFile(wb, `auditoria_brindes_${new Date().toISOString().split('T')[0]}.xlsx`)
+      toast.success('Relatório com movimentações exportado com sucesso!')
+    } catch (error: any) {
+      console.error(error)
+      toast.error('Erro ao gerar relatório: ' + error.message)
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const handleBaixarModeloVinculos = () => {
@@ -791,8 +832,8 @@ export default function Brindes() {
           </Select>
 
           <div className="flex gap-2 w-full lg:w-auto overflow-x-auto pb-1 lg:pb-0">
-            <Button variant="outline" onClick={handleExportar} className="flex-1 lg:flex-none whitespace-nowrap">
-              <Download className="h-4 w-4 mr-2" /> Exportar
+            <Button variant="outline" onClick={handleExportar} disabled={submitting} className="flex-1 lg:flex-none whitespace-nowrap">
+              {submitting ? 'Gerando...' : <><Download className="h-4 w-4 mr-2" /> Exportar</>}
             </Button>
 
             <Button variant="outline" onClick={() => fileInputRef.current?.click()} className="flex-1 lg:flex-none whitespace-nowrap">
