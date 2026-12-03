@@ -218,8 +218,11 @@ export default function Brindes() {
     }
   }
 
-  // --- ADMIN: NOVO BRINDE (TRATANDO DUPLICIDADE E UUID) ---
+  // --- ADMIN: NOVO BRINDE (A PROVA DE FALHAS) ---
   const handleSalvarNovoBrinde = async () => {
+    console.log("🚀 Iniciando salvamento...");
+    console.log("📦 Dados do formulário:", formBrinde);
+
     if (!formBrinde.cod_boni || !formBrinde.descricao || !formBrinde.loja_id) {
       toast.error('Preencha Cód. Boni, Descrição e Loja de Destino.')
       return
@@ -227,23 +230,35 @@ export default function Brindes() {
 
     setSubmitting(true)
     try {
-      // 🔥 BUSCA O OBJETO DA LOJA REAL PARA GARANTIR O UUID CORRETO
-      const lojaSelecionada = lojas.find(l => String(l.id) === String(formBrinde.loja_id))
-      if (!lojaSelecionada) {
-        throw new Error("Loja não encontrada no sistema. Recarregue a página.")
+      // 🔥 FORÇA BRUTA: Garante que o ID da loja é o UUID real e não um número tipo "19"
+      let idLojaReal = formBrinde.loja_id;
+      
+      // Se não tiver 36 caracteres, é porque o componente enviou o index errado.
+      // Então buscamos a loja pelo index na array (o index 19 é a 20ª loja).
+      if (idLojaReal.length !== 36) {
+        const index = parseInt(idLojaReal) - 1; // O Select do Shadcn manda 1, 2, 3...
+        if (lojas[index]) {
+          idLojaReal = lojas[index].id; 
+          console.log(`⚠️ ID inválido recebido (${formBrinde.loja_id}). Corrigido para UUID da loja: ${idLojaReal}`);
+        } else {
+          throw new Error("Não foi possível identificar a loja selecionada. Recarregue a página.");
+        }
       }
 
-      // 1. Verifica se o brinde já existe no catálogo
-      const { data: brindeExistente } = await supabase
+      // 1. Verifica se o brinde já existe
+      const { data: brindeExistente, error: errBusca } = await supabase
         .from('brindes')
         .select('id')
         .eq('cod_boni', formBrinde.cod_boni)
         .maybeSingle()
 
+      if (errBusca) throw errBusca;
+      
       let brindeId = brindeExistente?.id
 
       if (brindeExistente) {
-        // 2. Se existe, atualiza os dados principais
+        // 2. Atualiza
+        console.log("🔄 Atualizando brinde existente...");
         const { error: updateError } = await supabase
           .from('brindes')
           .update({
@@ -256,9 +271,9 @@ export default function Brindes() {
           .eq('id', brindeId)
         
         if (updateError) throw updateError
-        toast.info(`Brinde ${formBrinde.cod_boni} já existia. Saldo atualizado!`)
       } else {
-        // 3. Se não existe, cria o brinde novo
+        // 3. Cria
+        console.log("➕ Criando novo brinde no catálogo...");
         const { data: novoBrinde, error: brindeError } = await supabase
           .from('brindes')
           .insert([{
@@ -274,26 +289,33 @@ export default function Brindes() {
 
         if (brindeError) throw brindeError
         brindeId = novoBrinde.id
-        toast.success('Brinde criado com sucesso!')
       }
 
-      // 4. Adiciona o estoque na loja selecionada
+      // 4. Insere o estoque
       if (formBrinde.quantidade > 0 && brindeId) {
-        const { error: erroEstoque } = await supabase.rpc('ajustar_estoque_loja', {
+        console.log(`📦 Enviando RPC. Brinde ID: ${brindeId}, Loja ID: ${idLojaReal}, Qtd: ${formBrinde.quantidade}`);
+        
+        const { data: rpcData, error: erroEstoque } = await supabase.rpc('ajustar_estoque_loja', {
           p_brinde_id: brindeId,
-          p_loja_id: lojaSelecionada.id, // 🔥 ENVIA O UUID VALIDADO
+          p_loja_id: idLojaReal, // 🔥 USA A VARIÁVEL CORRIGIDA
           p_quantidade: formBrinde.quantidade,
           p_tipo: 'entrada',
           p_observacao: 'Carga inicial via cadastro'
         })
-        if (erroEstoque) throw erroEstoque
+        
+        if (erroEstoque) {
+          console.error("❌ Erro na RPC de Estoque:", erroEstoque);
+          throw erroEstoque
+        }
+        console.log("✅ RPC de estoque executada com sucesso!");
       }
 
+      toast.success('Brinde processado com sucesso!')
       setModalNovoOpen(false)
       setFormBrinde({ cod_boni: '', marca: '', descricao: '', validade: '', unidade: 'UN', acao_id: '', campanha_id: '', loja_id: '', quantidade: 0 })
       await loadBrindes(false)
     } catch (error: any) {
-      console.error(error)
+      console.error("❌ ERRO FATAL:", error);
       toast.error(error.message || 'Erro ao processar o cadastro.')
     } finally {
       setSubmitting(false)
@@ -1266,7 +1288,6 @@ export default function Brindes() {
 
             <div className="space-y-2">
               <Label>Loja de Destino *</Label>
-              {/* 🔥 TROCADO PARA SearchableSelect PARA EVITAR O BUG DO UUID */}
               <SearchableSelect
                 options={opcoesLojas}
                 value={formBrinde.loja_id}
