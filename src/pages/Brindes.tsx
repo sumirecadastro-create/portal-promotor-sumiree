@@ -957,10 +957,10 @@ export default function Brindes() {
             </div>
           ) : (
             <div className="w-full overflow-x-auto">
-              <Table className="w-full table-fixed"> {/* table-fixed força as colunas a respeitarem o tamanho */}
+              <Table className="w-full table-fixed">
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-[90px] px-2 cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('cod_boni')}>
+                    <TableHead className="w-[100px] px-2 cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('cod_boni')}>
                       <div className="flex items-center">Cód. Boni {renderSortIcon('cod_boni')}</div>
                     </TableHead>
                     <TableHead className="w-[18%] px-2 cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('descricao')}>
@@ -983,7 +983,16 @@ export default function Brindes() {
                 <TableBody>
                   {dadosFiltrados.map((item) => (
                     <TableRow key={item.estoque_id}>
-                      <TableCell className="font-medium px-2 py-3 text-sm">{item.cod_boni}</TableCell>
+                      {/* CORREÇÃO DO CÓD BONI AQUI */}
+                      <TableCell className="font-medium px-2 py-3 text-sm">
+                        <div 
+                          className="truncate max-w-[90px]" 
+                          title={item.cod_boni} // Mostra o texto completo ao passar o mouse
+                        >
+                          {item.cod_boni}
+                        </div>
+                      </TableCell>
+                      
                       <TableCell className="px-2 py-3 text-sm break-words">{item.descricao}</TableCell>
                       <TableCell className="px-2 py-3 text-sm hidden md:table-cell">{item.marca}</TableCell>
                       <TableCell className="px-2 py-3">
