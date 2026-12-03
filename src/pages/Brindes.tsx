@@ -235,8 +235,9 @@ export default function Brindes() {
           descricao: formBrinde.descricao,
           validade: formBrinde.validade || null,
           unidade: formBrinde.unidade,
-          acao_id: formBrinde.acao_id === 'none' ? null : formBrinde.acao_id || null,
-          campanha_id: formBrinde.campanha_id === 'none' ? null : formBrinde.campanha_id || null,
+          // 🔥 Validação UUID: Só envia se for um UUID válido (tamanho 36), senão envia null
+          acao_id: (formBrinde.acao_id && formBrinde.acao_id !== 'none' && formBrinde.acao_id.length === 36) ? formBrinde.acao_id : null,
+          campanha_id: (formBrinde.campanha_id && formBrinde.campanha_id !== 'none' && formBrinde.campanha_id.length === 36) ? formBrinde.campanha_id : null,
         }])
         .select().single()
 
@@ -1243,7 +1244,7 @@ export default function Brindes() {
                 <SelectTrigger><SelectValue placeholder="Nenhuma" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Nenhuma</SelectItem>
-                  {acoes.map(a => <SelectItem key={a.id} value={String(a.id)}>{a.nome}</SelectItem>)}
+                  {acoes.map(a => <SelectItem key={a.id} value={a.id}>{a.nome}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -1253,7 +1254,7 @@ export default function Brindes() {
                 <SelectTrigger><SelectValue placeholder="Nenhuma" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Nenhuma</SelectItem>
-                  {campanhas.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.nome}</SelectItem>)}
+                  {campanhas.map(c => <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
