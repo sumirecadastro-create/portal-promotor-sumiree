@@ -62,7 +62,7 @@ function SearchableSelect({
       </PopoverTrigger>
       <PopoverContent className="w-[300px] p-0" align="start">
         <Command>
-          <CommandInput placeholder="Buscar pelo nome..." />
+          <CommandInput placeholder="Buscar..." />
           <CommandList>
             <CommandEmpty>Nenhum resultado encontrado.</CommandEmpty>
             <CommandGroup>
@@ -225,14 +225,14 @@ export default function Brindes() {
       return
     }
 
-    // Validação para evitar o erro "invalid input syntax for type uuid" (ex: "13")
-    if (formBrinde.loja_id.length !== 36 && !isNaN(Number(formBrinde.loja_id))) {
-      toast.error('Erro interno: ID da Loja inválido. Recarregue a página.')
-      return
-    }
-
     setSubmitting(true)
     try {
+      // 🔥 BUSCA O OBJETO DA LOJA REAL PARA GARANTIR O UUID CORRETO
+      const lojaSelecionada = lojas.find(l => String(l.id) === String(formBrinde.loja_id))
+      if (!lojaSelecionada) {
+        throw new Error("Loja não encontrada no sistema. Recarregue a página.")
+      }
+
       // 1. Verifica se o brinde já existe no catálogo
       const { data: brindeExistente } = await supabase
         .from('brindes')
@@ -256,7 +256,7 @@ export default function Brindes() {
           .eq('id', brindeId)
         
         if (updateError) throw updateError
-        toast.info(`Brinde ${formBrinde.cod_boni} já existia. Dados e saldo atualizados!`)
+        toast.info(`Brinde ${formBrinde.cod_boni} já existia. Saldo atualizado!`)
       } else {
         // 3. Se não existe, cria o brinde novo
         const { data: novoBrinde, error: brindeError } = await supabase
@@ -281,7 +281,7 @@ export default function Brindes() {
       if (formBrinde.quantidade > 0 && brindeId) {
         const { error: erroEstoque } = await supabase.rpc('ajustar_estoque_loja', {
           p_brinde_id: brindeId,
-          p_loja_id: formBrinde.loja_id, // Envia o UUID validado
+          p_loja_id: lojaSelecionada.id, // 🔥 ENVIA O UUID VALIDADO
           p_quantidade: formBrinde.quantidade,
           p_tipo: 'entrada',
           p_observacao: 'Carga inicial via cadastro'
@@ -833,6 +833,11 @@ export default function Brindes() {
     ? acoes.map(a => ({ value: a.id, label: a.nome }))
     : campanhas.map(c => ({ value: c.id, label: c.nome }))
 
+  // Opções para o Novo Brinde
+  const opcoesLojas = lojas.map(l => ({ value: String(l.id), label: `${l.cod_loja} - ${l.nome_loja}` }))
+  const opcoesAcoes = acoes.map(a => ({ value: String(a.id), label: a.nome }))
+  const opcoesCampanhas = campanhas.map(c => ({ value: String(c.id), label: c.nome }))
+
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col gap-2 md:flex-row md:items-center justify-between">
@@ -1261,13 +1266,13 @@ export default function Brindes() {
 
             <div className="space-y-2">
               <Label>Loja de Destino *</Label>
-              {/* Forçando a conversão estrita para String */}
-              <Select value={String(formBrinde.loja_id)} onValueChange={v => setFormBrinde({...formBrinde, loja_id: v})}>
-                <SelectTrigger><SelectValue placeholder="Selecione a loja..." /></SelectTrigger>
-                <SelectContent>
-                  {lojas.map(l => <SelectItem key={l.id} value={String(l.id)}>{l.cod_loja} - {l.nome_loja}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              {/* 🔥 TROCADO PARA SearchableSelect PARA EVITAR O BUG DO UUID */}
+              <SearchableSelect
+                options={opcoesLojas}
+                value={formBrinde.loja_id}
+                onChange={v => setFormBrinde({...formBrinde, loja_id: v})}
+                placeholder="Selecione a loja..."
+              />
             </div>
             <div className="space-y-2">
               <Label>Qtd. Inicial na Loja</Label>
@@ -1276,25 +1281,21 @@ export default function Brindes() {
 
             <div className="space-y-2">
               <Label>Vincular a Ação</Label>
-              {/* Forçando a conversão estrita para String */}
-              <Select value={String(formBrinde.acao_id)} onValueChange={v => setFormBrinde({...formBrinde, acao_id: v, campanha_id: ''})}>
-                <SelectTrigger><SelectValue placeholder="Nenhuma" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Nenhuma</SelectItem>
-                  {acoes.map(a => <SelectItem key={a.id} value={String(a.id)}>{a.nome}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <SearchableSelect
+                options={opcoesAcoes}
+                value={formBrinde.acao_id}
+                onChange={v => setFormBrinde({...formBrinde, acao_id: v, campanha_id: ''})}
+                placeholder="Nenhuma"
+              />
             </div>
             <div className="space-y-2">
               <Label>Vincular a Campanha</Label>
-              {/* Forçando a conversão estrita para String */}
-              <Select value={String(formBrinde.campanha_id)} onValueChange={v => setFormBrinde({...formBrinde, campanha_id: v, acao_id: ''})}>
-                <SelectTrigger><SelectValue placeholder="Nenhuma" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Nenhuma</SelectItem>
-                  {campanhas.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.nome}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <SearchableSelect
+                options={opcoesCampanhas}
+                value={formBrinde.campanha_id}
+                onChange={v => setFormBrinde({...formBrinde, campanha_id: v, acao_id: ''})}
+                placeholder="Nenhuma"
+              />
             </div>
 
             <div className="space-y-2">
