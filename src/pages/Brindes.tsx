@@ -956,81 +956,84 @@ export default function Brindes() {
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <Table className="min-w-[1100px]">
+            <div className="w-full overflow-x-auto">
+              <Table className="w-full table-fixed"> {/* table-fixed força as colunas a respeitarem o tamanho */}
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-[120px] cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('cod_boni')}>
+                    <TableHead className="w-[90px] px-2 cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('cod_boni')}>
                       <div className="flex items-center">Cód. Boni {renderSortIcon('cod_boni')}</div>
                     </TableHead>
-                    <TableHead className="min-w-[200px] cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('descricao')}>
+                    <TableHead className="w-[18%] px-2 cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('descricao')}>
                       <div className="flex items-center">Descrição {renderSortIcon('descricao')}</div>
                     </TableHead>
-                    <TableHead className="w-[120px]">Marca</TableHead>
-                    <TableHead className="min-w-[150px] cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('cod_loja')}>
+                    <TableHead className="w-[10%] px-2 hidden md:table-cell">Marca</TableHead>
+                    <TableHead className="w-[12%] px-2 cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('cod_loja')}>
                       <div className="flex items-center">Loja {renderSortIcon('cod_loja')}</div>
                     </TableHead>
-                    <TableHead className="min-w-[200px]">Ação / Campanha</TableHead>
-                    <TableHead className="w-[100px]">Setor</TableHead>
-                    <TableHead className="w-[180px]">Período</TableHead>
-                    <TableHead className="w-[150px]">Validade</TableHead>
-                    <TableHead className="w-[100px] text-center cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('saldo_loja')}>
-                      <div className="flex items-center justify-center">Saldo Loja {renderSortIcon('saldo_loja')}</div>
+                    <TableHead className="w-[15%] px-2">Ação / Campanha</TableHead>
+                    <TableHead className="w-[8%] px-2 hidden lg:table-cell">Setor</TableHead>
+                    <TableHead className="w-[12%] px-2 hidden xl:table-cell">Período</TableHead>
+                    <TableHead className="w-[10%] px-2 hidden sm:table-cell">Validade</TableHead>
+                    <TableHead className="w-[60px] px-2 text-center cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('saldo_loja')}>
+                      <div className="flex items-center justify-center">Saldo {renderSortIcon('saldo_loja')}</div>
                     </TableHead>
-                    <TableHead className="w-[120px] text-right">Ações</TableHead>
+                    <TableHead className="w-[100px] px-2 text-right">Ações</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {dadosFiltrados.map((item) => (
                     <TableRow key={item.estoque_id}>
-                      <TableCell className="font-medium whitespace-nowrap">{item.cod_boni}</TableCell>
-                      <TableCell className="whitespace-nowrap">{item.descricao}</TableCell>
-                      <TableCell className="whitespace-nowrap">{item.marca}</TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        <span className="text-xs font-mono bg-gray-100 px-1 py-0.5 rounded mr-1">{item.cod_loja}</span>
-                        <span className="text-sm">{item.nome_loja}</span>
+                      <TableCell className="font-medium px-2 py-3 text-sm">{item.cod_boni}</TableCell>
+                      <TableCell className="px-2 py-3 text-sm break-words">{item.descricao}</TableCell>
+                      <TableCell className="px-2 py-3 text-sm hidden md:table-cell">{item.marca}</TableCell>
+                      <TableCell className="px-2 py-3">
+                        <div className="flex flex-col">
+                          <span className="text-xs font-mono bg-gray-100 px-1 py-0.5 rounded w-fit mb-1">{item.cod_loja}</span>
+                          <span className="text-xs">{item.nome_loja}</span>
+                        </div>
                       </TableCell>
-                      <TableCell className="text-sm whitespace-nowrap">
+                      <TableCell className="px-2 py-3 text-sm break-words">
                         {item.acao_nome ? (
-                          <Badge variant="outline" className="bg-pink-50 text-pink-700 border-pink-200">
+                          <Badge variant="outline" className="bg-pink-50 text-pink-700 border-pink-200 whitespace-normal text-left text-xs">
                             {item.acao_nome}
                           </Badge>
                         ) : item.campanha_nome ? (
-                          <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
+                          <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 whitespace-normal text-left text-xs">
                             {item.campanha_nome}
                           </Badge>
                         ) : (
                           <span className="text-muted-foreground">Avulso</span>
                         )}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="px-2 py-3 hidden lg:table-cell">
                         <span className="text-xs uppercase font-bold text-muted-foreground">
                           {item.setor || item.campanha_setor || 'Trade'}
                         </span>
                       </TableCell>
-                      <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
+                      <TableCell className="px-2 py-3 text-xs text-muted-foreground hidden xl:table-cell">
                         <div className="flex items-center gap-1">
-                          <CalendarDays className="h-3 w-3" />
-                          {item.acao_inicio ? `${formatarData(item.acao_inicio)} a ${formatarData(item.acao_fim)}` :
-                            item.campanha_inicio ? `${formatarData(item.campanha_inicio)} a ${formatarData(item.campanha_fim)}` : '-'}
+                          <CalendarDays className="h-3 w-3 shrink-0" />
+                          <span>{item.acao_inicio ? `${formatarData(item.acao_inicio)} a ${formatarData(item.acao_fim)}` :
+                            item.campanha_inicio ? `${formatarData(item.campanha_inicio)} a ${formatarData(item.campanha_fim)}` : '-'}</span>
                         </div>
                       </TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        <div className="flex items-center gap-2">
-                          {formatarData(item.validade)}
+                      <TableCell className="px-2 py-3 hidden sm:table-cell">
+                        <div className="flex flex-col gap-1">
+                          <span className="text-xs">{formatarData(item.validade)}</span>
                           {isProximoVencimento(item.validade) && (
-                            <Badge variant="destructive" className="text-[10px] uppercase whitespace-nowrap">Vencendo</Badge>
+                            <Badge variant="destructive" className="text-[10px] uppercase w-fit">Vencendo</Badge>
                           )}
                         </div>
                       </TableCell>
-                      <TableCell className="text-center font-bold text-lg">
+                      <TableCell className="px-2 py-3 text-center font-bold">
                         {item.saldo_loja}
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="px-2 py-3 text-right">
                         {isAdmin ? (
                           <Button
                             variant="secondary"
                             size="sm"
+                            className="w-full text-xs"
                             onClick={() => {
                               setSelectedBrinde(item)
                               setFormAjuste({
@@ -1043,19 +1046,20 @@ export default function Brindes() {
                               setModalGerenciarOpen(true)
                             }}
                           >
-                            <Settings2 className="h-4 w-4 mr-1" /> Gerenciar
+                            <Settings2 className="h-3 w-3 mr-1 hidden lg:inline" /> Gerenciar
                           </Button>
                         ) : (
                           <Button
                             variant="outline"
                             size="sm"
+                            className="w-full text-xs"
                             onClick={() => {
                               setSelectedBrinde(item)
                               setQtdMovimentacao(1)
                               setModalBaixaOpen(true)
                             }}
                           >
-                            Registrar Baixa
+                            Baixa
                           </Button>
                         )}
                       </TableCell>
