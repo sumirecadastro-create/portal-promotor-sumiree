@@ -230,16 +230,11 @@ export default function Brindes() {
 
     setSubmitting(true)
     try {
-      // 🔥 FORÇA BRUTA: Garante que o ID da loja é o UUID real e não um número tipo "19"
       let idLojaReal = formBrinde.loja_id;
-      
-      // Se não tiver 36 caracteres, é porque o componente enviou o index errado.
-      // Então buscamos a loja pelo index na array (o index 19 é a 20ª loja).
       if (idLojaReal.length !== 36) {
-        const index = parseInt(idLojaReal) - 1; // O Select do Shadcn manda 1, 2, 3...
+        const index = parseInt(idLojaReal) - 1;
         if (lojas[index]) {
           idLojaReal = lojas[index].id; 
-          console.log(`⚠️ ID inválido recebido (${formBrinde.loja_id}). Corrigido para UUID da loja: ${idLojaReal}`);
         } else {
           throw new Error("Não foi possível identificar a loja selecionada. Recarregue a página.");
         }
@@ -258,7 +253,6 @@ export default function Brindes() {
 
       if (brindeExistente) {
         // 2. Atualiza
-        console.log("🔄 Atualizando brinde existente...");
         const { error: updateError } = await supabase
           .from('brindes')
           .update({
@@ -272,9 +266,8 @@ export default function Brindes() {
         
         if (updateError) throw updateError
       } else {
-        // 3. Cria
-        console.log("➕ Criando novo brinde no catálogo...");
-        const { data: novoBrinde, error: brindeError } = await supabase
+        // 3. Cria e depois busca o UUID real
+        const { error: brindeError } = await supabase
           .from('brindes')
           .insert([{
             cod_boni: formBrinde.cod_boni,
@@ -285,29 +278,30 @@ export default function Brindes() {
             acao_id: (formBrinde.acao_id && formBrinde.acao_id !== 'none' && formBrinde.acao_id.length === 36) ? formBrinde.acao_id : null,
             campanha_id: (formBrinde.campanha_id && formBrinde.campanha_id !== 'none' && formBrinde.campanha_id.length === 36) ? formBrinde.campanha_id : null,
           }])
-          .select().single()
 
         if (brindeError) throw brindeError
-        brindeId = novoBrinde.id
+        
+        // 🔥 A CORREÇÃO: Busca o brinde recém-criado para pegar o UUID correto
+        const { data: brindeCriado } = await supabase
+          .from('brindes')
+          .select('id')
+          .eq('cod_boni', formBrinde.cod_boni)
+          .single()
+          
+        brindeId = brindeCriado.id
       }
 
-      // 4. Insere o estoque
+      // 4. Insere o estoque usando o UUID garantido
       if (formBrinde.quantidade > 0 && brindeId) {
-        console.log(`📦 Enviando RPC. Brinde ID: ${brindeId}, Loja ID: ${idLojaReal}, Qtd: ${formBrinde.quantidade}`);
-        
-        const { data: rpcData, error: erroEstoque } = await supabase.rpc('ajustar_estoque_loja', {
+        const { error: erroEstoque } = await supabase.rpc('ajustar_estoque_loja', {
           p_brinde_id: brindeId,
-          p_loja_id: idLojaReal, // 🔥 USA A VARIÁVEL CORRIGIDA
+          p_loja_id: idLojaReal,
           p_quantidade: formBrinde.quantidade,
           p_tipo: 'entrada',
           p_observacao: 'Carga inicial via cadastro'
         })
         
-        if (erroEstoque) {
-          console.error("❌ Erro na RPC de Estoque:", erroEstoque);
-          throw erroEstoque
-        }
-        console.log("✅ RPC de estoque executada com sucesso!");
+        if (erroEstoque) throw erroEstoque
       }
 
       toast.success('Brinde processado com sucesso!')
@@ -627,15 +621,17 @@ export default function Brindes() {
             continue
           }
         } else {
-          const { data: novo, error: erroCriacao } = await supabase.from('brindes').insert([{
+          const { error: erroCriacao } = await supabase.from('brindes').insert([{
             cod_boni: codBoni, marca, descricao, validade: validadeFormatada, unidade: 'UN'
-          }]).select().single()
+          }])
 
           if (erroCriacao) {
             erros.push({ linha: linhaPlanilha, motivo: `Erro ao criar brinde: ${erroCriacao.message}` })
             continue
           }
-          brindeId = novo?.id
+          
+          const { data: brindeCriado } = await supabase.from('brindes').select('id').eq('cod_boni', codBoni).single()
+          brindeId = brindeCriado?.id
         }
 
         if (brindeId && quantidade > 0) {
