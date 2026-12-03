@@ -218,16 +218,22 @@ export default function Brindes() {
     }
   }
 
-  // --- ADMIN: NOVO BRINDE (CORRIGIDO PARA TRATAR DUPLICIDADE) ---
+  // --- ADMIN: NOVO BRINDE (TRATANDO DUPLICIDADE E UUID) ---
   const handleSalvarNovoBrinde = async () => {
     if (!formBrinde.cod_boni || !formBrinde.descricao || !formBrinde.loja_id) {
       toast.error('Preencha Cód. Boni, Descrição e Loja de Destino.')
       return
     }
 
+    // Validação para evitar o erro "invalid input syntax for type uuid" (ex: "13")
+    if (formBrinde.loja_id.length !== 36 && !isNaN(Number(formBrinde.loja_id))) {
+      toast.error('Erro interno: ID da Loja inválido. Recarregue a página.')
+      return
+    }
+
     setSubmitting(true)
     try {
-      // 1. Verifica se o brinde já existe no catálogo geral
+      // 1. Verifica se o brinde já existe no catálogo
       const { data: brindeExistente } = await supabase
         .from('brindes')
         .select('id')
@@ -237,7 +243,7 @@ export default function Brindes() {
       let brindeId = brindeExistente?.id
 
       if (brindeExistente) {
-        // 2. Se existe, apenas atualiza os dados principais
+        // 2. Se existe, atualiza os dados principais
         const { error: updateError } = await supabase
           .from('brindes')
           .update({
@@ -271,11 +277,11 @@ export default function Brindes() {
         toast.success('Brinde criado com sucesso!')
       }
 
-      // 4. Adiciona o estoque na loja selecionada (se quantidade > 0)
+      // 4. Adiciona o estoque na loja selecionada
       if (formBrinde.quantidade > 0 && brindeId) {
         const { error: erroEstoque } = await supabase.rpc('ajustar_estoque_loja', {
           p_brinde_id: brindeId,
-          p_loja_id: Number(formBrinde.loja_id),
+          p_loja_id: formBrinde.loja_id, // Envia o UUID validado
           p_quantidade: formBrinde.quantidade,
           p_tipo: 'entrada',
           p_observacao: 'Carga inicial via cadastro'
@@ -302,7 +308,7 @@ export default function Brindes() {
     try {
       const { error } = await supabase.rpc('ajustar_estoque_loja', {
         p_brinde_id: selectedBrinde.brinde_id,
-        p_loja_id: Number(selectedBrinde.loja_id),
+        p_loja_id: selectedBrinde.loja_id,
         p_quantidade: formAjuste.quantidade,
         p_tipo: formAjuste.tipo,
         p_observacao: formAjuste.observacao || 'Ajuste manual'
@@ -1255,7 +1261,8 @@ export default function Brindes() {
 
             <div className="space-y-2">
               <Label>Loja de Destino *</Label>
-              <Select value={formBrinde.loja_id} onValueChange={v => setFormBrinde({...formBrinde, loja_id: v})}>
+              {/* Forçando a conversão estrita para String */}
+              <Select value={String(formBrinde.loja_id)} onValueChange={v => setFormBrinde({...formBrinde, loja_id: v})}>
                 <SelectTrigger><SelectValue placeholder="Selecione a loja..." /></SelectTrigger>
                 <SelectContent>
                   {lojas.map(l => <SelectItem key={l.id} value={String(l.id)}>{l.cod_loja} - {l.nome_loja}</SelectItem>)}
@@ -1269,21 +1276,23 @@ export default function Brindes() {
 
             <div className="space-y-2">
               <Label>Vincular a Ação</Label>
-              <Select value={formBrinde.acao_id} onValueChange={v => setFormBrinde({...formBrinde, acao_id: v, campanha_id: ''})}>
+              {/* Forçando a conversão estrita para String */}
+              <Select value={String(formBrinde.acao_id)} onValueChange={v => setFormBrinde({...formBrinde, acao_id: v, campanha_id: ''})}>
                 <SelectTrigger><SelectValue placeholder="Nenhuma" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Nenhuma</SelectItem>
-                  {acoes.map(a => <SelectItem key={a.id} value={a.id}>{a.nome}</SelectItem>)}
+                  {acoes.map(a => <SelectItem key={a.id} value={String(a.id)}>{a.nome}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-2">
               <Label>Vincular a Campanha</Label>
-              <Select value={formBrinde.campanha_id} onValueChange={v => setFormBrinde({...formBrinde, campanha_id: v, acao_id: ''})}>
+              {/* Forçando a conversão estrita para String */}
+              <Select value={String(formBrinde.campanha_id)} onValueChange={v => setFormBrinde({...formBrinde, campanha_id: v, acao_id: ''})}>
                 <SelectTrigger><SelectValue placeholder="Nenhuma" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Nenhuma</SelectItem>
-                  {campanhas.map(c => <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>)}
+                  {campanhas.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.nome}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
