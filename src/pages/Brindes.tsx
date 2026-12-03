@@ -218,7 +218,7 @@ export default function Brindes() {
     }
   }
 
-  // --- ADMIN: NOVO BRINDE ---
+  // --- ADMIN: NOVO BRINDE (CORRIGIDO PARA TRATAR DUPLICIDADE) ---
   const handleSalvarNovoBrinde = async () => {
     if (!formBrinde.cod_boni || !formBrinde.descricao || !formBrinde.loja_id) {
       toast.error('Preencha Cód. Boni, Descrição e Loja de Destino.')
@@ -227,39 +227,68 @@ export default function Brindes() {
 
     setSubmitting(true)
     try {
-      const { data: novoBrinde, error: brindeError } = await supabase
+      // 1. Verifica se o brinde já existe no catálogo geral
+      const { data: brindeExistente } = await supabase
         .from('brindes')
-        .insert([{
-          cod_boni: formBrinde.cod_boni,
-          marca: formBrinde.marca,
-          descricao: formBrinde.descricao,
-          validade: formBrinde.validade || null,
-          unidade: formBrinde.unidade,
-          // 🔥 Validação UUID: Só envia se for um UUID válido (tamanho 36), senão envia null
-          acao_id: (formBrinde.acao_id && formBrinde.acao_id !== 'none' && formBrinde.acao_id.length === 36) ? formBrinde.acao_id : null,
-          campanha_id: (formBrinde.campanha_id && formBrinde.campanha_id !== 'none' && formBrinde.campanha_id.length === 36) ? formBrinde.campanha_id : null,
-        }])
-        .select().single()
+        .select('id')
+        .eq('cod_boni', formBrinde.cod_boni)
+        .maybeSingle()
 
-      if (brindeError) throw brindeError
+      let brindeId = brindeExistente?.id
 
-      if (formBrinde.quantidade > 0) {
+      if (brindeExistente) {
+        // 2. Se existe, apenas atualiza os dados principais
+        const { error: updateError } = await supabase
+          .from('brindes')
+          .update({
+            marca: formBrinde.marca || null,
+            descricao: formBrinde.descricao,
+            validade: formBrinde.validade || null,
+            acao_id: (formBrinde.acao_id && formBrinde.acao_id !== 'none' && formBrinde.acao_id.length === 36) ? formBrinde.acao_id : null,
+            campanha_id: (formBrinde.campanha_id && formBrinde.campanha_id !== 'none' && formBrinde.campanha_id.length === 36) ? formBrinde.campanha_id : null,
+          })
+          .eq('id', brindeId)
+        
+        if (updateError) throw updateError
+        toast.info(`Brinde ${formBrinde.cod_boni} já existia. Dados e saldo atualizados!`)
+      } else {
+        // 3. Se não existe, cria o brinde novo
+        const { data: novoBrinde, error: brindeError } = await supabase
+          .from('brindes')
+          .insert([{
+            cod_boni: formBrinde.cod_boni,
+            marca: formBrinde.marca,
+            descricao: formBrinde.descricao,
+            validade: formBrinde.validade || null,
+            unidade: formBrinde.unidade,
+            acao_id: (formBrinde.acao_id && formBrinde.acao_id !== 'none' && formBrinde.acao_id.length === 36) ? formBrinde.acao_id : null,
+            campanha_id: (formBrinde.campanha_id && formBrinde.campanha_id !== 'none' && formBrinde.campanha_id.length === 36) ? formBrinde.campanha_id : null,
+          }])
+          .select().single()
+
+        if (brindeError) throw brindeError
+        brindeId = novoBrinde.id
+        toast.success('Brinde criado com sucesso!')
+      }
+
+      // 4. Adiciona o estoque na loja selecionada (se quantidade > 0)
+      if (formBrinde.quantidade > 0 && brindeId) {
         const { error: erroEstoque } = await supabase.rpc('ajustar_estoque_loja', {
-          p_brinde_id: novoBrinde.id,
+          p_brinde_id: brindeId,
           p_loja_id: Number(formBrinde.loja_id),
           p_quantidade: formBrinde.quantidade,
           p_tipo: 'entrada',
-          p_observacao: 'Carga inicial de cadastro'
+          p_observacao: 'Carga inicial via cadastro'
         })
         if (erroEstoque) throw erroEstoque
       }
 
-      toast.success('Brinde cadastrado com sucesso!')
       setModalNovoOpen(false)
       setFormBrinde({ cod_boni: '', marca: '', descricao: '', validade: '', unidade: 'UN', acao_id: '', campanha_id: '', loja_id: '', quantidade: 0 })
       await loadBrindes(false)
     } catch (error: any) {
-      toast.error(error.message || 'Erro ao cadastrar brinde.')
+      console.error(error)
+      toast.error(error.message || 'Erro ao processar o cadastro.')
     } finally {
       setSubmitting(false)
     }
