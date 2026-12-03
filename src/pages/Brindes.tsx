@@ -281,7 +281,6 @@ export default function Brindes() {
 
         if (brindeError) throw brindeError
         
-        // 🔥 A CORREÇÃO: Busca o brinde recém-criado para pegar o UUID correto
         const { data: brindeCriado } = await supabase
           .from('brindes')
           .select('id')
@@ -291,7 +290,7 @@ export default function Brindes() {
         brindeId = brindeCriado.id
       }
 
-      // 4. Insere o estoque usando o UUID garantido
+      // 4. Insere o estoque
       if (formBrinde.quantidade > 0 && brindeId) {
         const { error: erroEstoque } = await supabase.rpc('ajustar_estoque_loja', {
           p_brinde_id: brindeId,
@@ -947,51 +946,51 @@ export default function Brindes() {
         </div>
       )}
 
-      <Card>
+      <Card className="overflow-hidden">
         <CardHeader className="py-4">
           <CardTitle className="text-base">Saldo Atual</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-0">
           {loading ? (
             <div className="flex justify-center py-8">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <Table>
+              <Table className="min-w-[1100px]">
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('cod_boni')}>
+                    <TableHead className="w-[120px] cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('cod_boni')}>
                       <div className="flex items-center">Cód. Boni {renderSortIcon('cod_boni')}</div>
                     </TableHead>
-                    <TableHead className="cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('descricao')}>
+                    <TableHead className="min-w-[200px] cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('descricao')}>
                       <div className="flex items-center">Descrição {renderSortIcon('descricao')}</div>
                     </TableHead>
-                    <TableHead>Marca</TableHead>
-                    <TableHead className="cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('cod_loja')}>
+                    <TableHead className="w-[120px]">Marca</TableHead>
+                    <TableHead className="min-w-[150px] cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('cod_loja')}>
                       <div className="flex items-center">Loja {renderSortIcon('cod_loja')}</div>
                     </TableHead>
-                    <TableHead>Ação / Campanha</TableHead>
-                    <TableHead>Setor</TableHead>
-                    <TableHead>Período</TableHead>
-                    <TableHead>Validade</TableHead>
-                    <TableHead className="text-center cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('saldo_loja')}>
+                    <TableHead className="min-w-[200px]">Ação / Campanha</TableHead>
+                    <TableHead className="w-[100px]">Setor</TableHead>
+                    <TableHead className="w-[180px]">Período</TableHead>
+                    <TableHead className="w-[150px]">Validade</TableHead>
+                    <TableHead className="w-[100px] text-center cursor-pointer select-none hover:bg-gray-50" onClick={() => handleSort('saldo_loja')}>
                       <div className="flex items-center justify-center">Saldo Loja {renderSortIcon('saldo_loja')}</div>
                     </TableHead>
-                    <TableHead className="text-right">Ações</TableHead>
+                    <TableHead className="w-[120px] text-right">Ações</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {dadosFiltrados.map((item) => (
                     <TableRow key={item.estoque_id}>
-                      <TableCell className="font-medium">{item.cod_boni}</TableCell>
-                      <TableCell>{item.descricao}</TableCell>
-                      <TableCell>{item.marca}</TableCell>
-                      <TableCell>
+                      <TableCell className="font-medium whitespace-nowrap">{item.cod_boni}</TableCell>
+                      <TableCell className="whitespace-nowrap">{item.descricao}</TableCell>
+                      <TableCell className="whitespace-nowrap">{item.marca}</TableCell>
+                      <TableCell className="whitespace-nowrap">
                         <span className="text-xs font-mono bg-gray-100 px-1 py-0.5 rounded mr-1">{item.cod_loja}</span>
                         <span className="text-sm">{item.nome_loja}</span>
                       </TableCell>
-                      <TableCell className="text-sm">
+                      <TableCell className="text-sm whitespace-nowrap">
                         {item.acao_nome ? (
                           <Badge variant="outline" className="bg-pink-50 text-pink-700 border-pink-200">
                             {item.acao_nome}
@@ -1009,18 +1008,18 @@ export default function Brindes() {
                           {item.setor || item.campanha_setor || 'Trade'}
                         </span>
                       </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
+                      <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                         <div className="flex items-center gap-1">
                           <CalendarDays className="h-3 w-3" />
                           {item.acao_inicio ? `${formatarData(item.acao_inicio)} a ${formatarData(item.acao_fim)}` :
                             item.campanha_inicio ? `${formatarData(item.campanha_inicio)} a ${formatarData(item.campanha_fim)}` : '-'}
                         </div>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="whitespace-nowrap">
                         <div className="flex items-center gap-2">
                           {formatarData(item.validade)}
                           {isProximoVencimento(item.validade) && (
-                            <Badge variant="destructive" className="text-[10px] uppercase">Vencendo</Badge>
+                            <Badge variant="destructive" className="text-[10px] uppercase whitespace-nowrap">Vencendo</Badge>
                           )}
                         </div>
                       </TableCell>
